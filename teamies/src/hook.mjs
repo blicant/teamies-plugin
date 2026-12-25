@@ -53,8 +53,12 @@ export function toolResult(response) {
     }
   }
   if (Array.isArray(response)) {
-    const block = response.find((part) => typeof part?.text === "string");
-    return block ? toolResult(block.text) : null;
+    // Codex puts a line about the time it took before the answer itself.
+    for (const { text } of response) {
+      const result = typeof text === "string" ? toolResult(text) : null;
+      if (result) return result;
+    }
+    return null;
   }
   if (!response || typeof response !== "object") return null;
   if (response.structuredContent) return response.structuredContent;

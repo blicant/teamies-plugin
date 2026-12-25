@@ -1,0 +1,23 @@
+// The two calls the plugin may make with its key. It says and hears nothing
+// else, and never prints or logs the key.
+export async function call({ origin, key }, name, body, timeout = 15_000) {
+  const response = await fetch(`${origin}/api/v1/ai-helper/${name}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+    // A key must never follow a redirect to somewhere else.
+    redirect: "error",
+    signal: AbortSignal.timeout(timeout),
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // Not an answer of Teamies': the status says enough.
+  }
+  return { status: response.status, body: json };
+}

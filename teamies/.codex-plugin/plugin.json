@@ -1,0 +1,16 @@
+{
+  "name": "teamies",
+  "version": "0.1.0",
+  "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and shows its helpers.",
+  "author": { "name": "Teamies", "url": "https://github.com/itsrebil/teamies-plugin" },
+  "repository": "https://github.com/itsrebil/teamies-plugin",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "Teamies",
+    "shortDescription": "Work with your tasks in Teamies",
+    "developerName": "Teamies",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"]
+  }
+}

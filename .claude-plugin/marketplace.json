@@ -1,0 +1,12 @@
+{
+  "name": "teamies",
+  "owner": { "name": "Teamies", "url": "https://github.com/itsrebil/teamies-plugin" },
+  "description": "The Teamies plugin for Claude Code",
+  "plugins": [
+    {
+      "name": "teamies",
+      "source": "./teamies",
+      "description": "Work with your tasks in Teamies: your agent begins by itself when you give it one."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "teamies",
+  "version": "0.1.0",
+  "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and begins by itself when you give it something, while its chat is open and idle.",
+  "author": { "name": "Teamies", "url": "https://github.com/itsrebil/teamies-plugin" },
+  "repository": "https://github.com/itsrebil/teamies-plugin",
+  "keywords": ["teamies", "tasks", "project management"],
+  "userConfig": {
+    "address": {
+      "type": "string",
+      "title": "Teamies address",
+      "description": "The connector's address, from Teamies: Account settings, Connected apps. It ends in /mcp.",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "teamies": { "type": "http", "url": "${user_config.address}" }
+  }
+}

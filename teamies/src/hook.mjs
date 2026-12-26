@@ -81,7 +81,7 @@ export async function handle(event, { app, dir, address, pid }) {
       const origin = originOf(from);
       if (!origin) return null;
       const key = keyFor(dir, origin);
-      if (app === "codex") await startWaiter(dir, chat);
+      if (app === "codex") await startWaiter(dir, chat, event);
       if (!mayOffer(key)) return null;
       return {
         hookSpecificOutput: {
@@ -92,6 +92,8 @@ export async function handle(event, { app, dir, address, pid }) {
     }
     case "UserPromptSubmit":
       setTurn(dir, chat, "busy");
+      // Codex may take up an old chat again without a new start.
+      if (app === "codex" && readKey(dir)) await startWaiter(dir, chat, event);
       return null;
     case "Stop":
     case "StopFailure":

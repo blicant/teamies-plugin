@@ -137,8 +137,9 @@ const appFile = (dir, pid) => path.join(dir, "apps", `${pid}.json`);
 export function startApp(dir, pid, chat) {
   if (pid) writeJson(appFile(dir, pid), { chat });
 }
-export const chatOfApp = (dir, pid, chat) =>
-  (pid && readJson(appFile(dir, pid))?.chat) || chat;
+export const chatOfWindow = (dir, pid) =>
+  (pid && readJson(appFile(dir, pid))?.chat) || null;
+export const chatOfApp = (dir, pid, chat) => chatOfWindow(dir, pid) ?? chat;
 export function endApp(dir, pid) {
   if (pid) fs.rmSync(appFile(dir, pid), { force: true });
 }

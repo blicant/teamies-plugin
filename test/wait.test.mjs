@@ -243,6 +243,15 @@ test("too many lines: does not come back at once, and still asks", async () => {
   assert.equal(teamies.asked()[2].body.pass, false);
 });
 
+test("a network that lets no line through: asks slowly after some tries", async () => {
+  connect();
+  teamies.refuse = true;
+  start({ times: { ...FAST, retryTo: 20, slow: 60_000 } });
+  await until(() => teamies.opened === 12, "the tries");
+  await sleep(400);
+  assert.equal(teamies.opened, 12);
+});
+
 test("too many calls: waits a minute and keeps the key", async () => {
   connect();
   teamies.answers = [{ status: 429 }];

@@ -3,8 +3,8 @@
 //   Claude Code: `node wait.mjs <data folder>`, a plugin monitor. Each line it
 //     prints starts a turn of the AI, and so would its end. So it prints only
 //     when something waits, and never ends while the chat is open.
-//   Codex: `node wait.mjs <data folder> codex <chat> <pid>`, started by the
-//     hook (codex.mjs).
+//   Codex: `node wait.mjs <data folder> codex <chat> <window>`, started by
+//     the hook (codex.mjs). `window` is the number of its program.
 import fs from "node:fs";
 
 import { call, pauseMs } from "./api.mjs";
@@ -19,6 +19,7 @@ import {
 } from "./report.mjs";
 import {
   chatDir,
+  chatOfWindow,
   dropKey,
   isAlive,
   isMain,
@@ -35,13 +36,15 @@ export const LINES = {
   answers: `Teamies: the person you work for answered your questions. Call check_messages. ${FIND}`,
 };
 
+/** So many lines in a row that didn't hold: this network lets none through. */
+const LINES_TRIED = 12;
+
 /** Why Teamies closed a line. */
 const PASS_OVER = 4401;
 const ACCESS_CHANGED = 4403;
 const TOO_MANY = 4429;
 
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
 export const TIMES = {
   /** Is the line alive, is the app still there, did the turn end. */
   beat: 30_000,
@@ -61,9 +64,9 @@ export const TIMES = {
   begin: 5 * MINUTE,
   /** A line that lived this long was a good one. */
   good: MINUTE,
-  /** Not reachable: from 2 seconds to 2 minutes, never all at once. */
+  /** Not reachable: from 2 seconds to a minute, never all at once. */
   retryFrom: 2_000,
-  retryTo: 2 * MINUTE,
+  retryTo: 40_000,
 };
 
 export function startWaiting({
@@ -87,6 +90,7 @@ export function startWaiting({
   let ended = false;
   let sending = false;
   let retry = times.retryFrom;
+  let badLines = 0;
   /** Until then this chat does without a line. */
   let noLineBefore = Socket ? 0 : Infinity;
   /** Something came while the AI had a turn, or during a question. */
@@ -137,9 +141,11 @@ export function startWaiting({
     const good = openedAt > 0 && Date.now() - openedAt > times.good;
     drop();
     if (good) retry = times.retryFrom;
-    if (code === TOO_MANY) {
-      // Newer chats of this computer have the lines. Coming back at once
-      // would only push one of them out.
+    badLines = good ? 0 : badLines + 1;
+    // Newer chats of this computer have the lines, and coming back at once
+    // would only push one of them out.
+    if (code === TOO_MANY || badLines >= LINES_TRIED) {
+      badLines = 0;
       noLineBefore = Date.now() + times.off;
       return later(times.slow * (0.5 + Math.random()));
     }
@@ -180,6 +186,7 @@ export function startWaiting({
   /** One question to Teamies; never while the AI has a turn. */
   async function ask() {
     if (ended) return;
+    if (!appRuns() || !wanted()) return stop();
     if (asking || busy()) {
       missed = true;
       return;
@@ -314,10 +321,10 @@ export function startWaiting({
 }
 
 if (isMain(import.meta.url)) {
-  const [dir, app, thread, above] = process.argv.slice(2);
+  const [dir, app, thread, window] = process.argv.slice(2);
   const codex = app === "codex";
   const chat = codex ? thread : process.env.CLAUDE_CODE_SESSION_ID;
-  const pid = Number(codex ? above : process.env.CLAUDE_PID) || null;
+  const pid = Number(codex ? window : process.env.CLAUDE_PID) || null;
   const appRuns = () => !pid || isAlive(pid);
   const exit = () => process.exit(0);
   // Whatever goes wrong, ending would start a turn of the AI.
@@ -327,9 +334,9 @@ if (isMain(import.meta.url)) {
   if (!dir || !chat) {
     setInterval(() => appRuns() || exit(), TIMES.beat);
   } else if (codex) {
-    // Without the app's number: until nothing has happened for three days.
-    const old = () => !pid && Date.now() - readTurn(dir, chat).at > 3 * DAY;
-    const wanted = () => waiterOf(dir, chat) === process.pid && !old();
+    // Another chat may have its window now.
+    const wanted = () =>
+      waiterOf(dir, chat) === process.pid && chatOfWindow(dir, pid) === chat;
     const say = () => queue(chat);
     // The file with this program's number is written right after its start.
     setTimeout(() => {

@@ -69,6 +69,7 @@ export async function fakeTeamies() {
   server.on("upgrade", (request, socket) => {
     fake.opened += 1;
     fake.origins.push(request.headers.origin);
+    if (fake.refuse) return socket.destroy();
     socket.write(
       [
         "HTTP/1.1 101 Switching Protocols",

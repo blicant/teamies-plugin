@@ -1,0 +1,89 @@
+// What the files of this repository promise: that both apps get the same
+// plugin, that the smaller one can be packed, and that nothing private or
+// tied to one place is in them.
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const text = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const json = (file) => JSON.parse(text(file));
+const files = fs
+  .readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)))
+  .filter((name) => !/^(\.git|dist|node_modules)[\\/]/.test(name));
+
+test("both apps get one plugin: name, version, license", () => {
+  const claude = json("teamies/.claude-plugin/plugin.json");
+  const codex = json("teamies/.codex-plugin/plugin.json");
+  for (const key of ["name", "version", "license", "repository"]) {
+    assert.equal(claude[key], codex[key], key);
+  }
+  assert.equal(claude.name, "teamies");
+  assert.equal(claude.license, "Apache-2.0");
+  assert.match(text("LICENSE"), /Apache License\s+Version 2\.0, January 2004/);
+});
+
+test("every program a hook or monitor names is there", () => {
+  for (const file of ["hooks/hooks.json", "hooks/codex.json", "monitors/monitors.json"]) {
+    const named = text(`teamies/${file}`).matchAll(/src[\\/]+(\w+\.mjs)/g);
+    for (const [, name] of named) assert.ok(files.includes(path.join("teamies", "src", name)), name);
+  }
+});
+
+test("no hook answers a permission question", () => {
+  for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
+    const events = Object.keys(json(`teamies/${file}`).hooks);
+    assert.ok(!events.includes("PermissionRequest") && !events.includes("PreToolUse"));
+  }
+});
+
+test("no address of a Teamies in any file", () => {
+  // Pages people may read, and names nobody owns.
+  const known =
+    /^(\w+:\w+@)?(github\.com|agent-plugins\.org|www\.apache\.org|127\.0\.0\.1|[\w.]*example(\.com)?|<)/;
+  for (const file of files.filter((name) => !name.endsWith(".png"))) {
+    for (const [, host] of text(file).matchAll(/(?:https?|wss?):\/\/([^\s/"'`)$]+)/g)) {
+      assert.match(host, known, `${file}: ${host}`);
+    }
+  }
+});
+
+test("packs the smaller plugin: connector and skill, no hooks, no program", async () => {
+  const server = http.createServer((request, response) => {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const signIn = {
+      authorization_endpoint: `${at}/authorize`,
+      token_endpoint: `${at}/token`,
+      registration_endpoint: `${at}/register`,
+    };
+    response.end(JSON.stringify(signIn));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = `http://127.0.0.1:${server.address().port}/mcp`;
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "teamies pack "));
+  try {
+    const script = path.join(root, "scripts", "pack-openai.mjs");
+    await promisify(execFile)(process.execPath, [script, address, out]);
+    const packed = fs.readdirSync(path.join(out, "teamies"), { recursive: true });
+    assert.deepEqual(
+      packed.filter((name) => /\.\w+$|^[A-Z]+$/.test(name)).map((name) => name.replaceAll("\\", "/")).sort(),
+      ["LICENSE", "NOTICE", "assets/icon.png", "mcp.json", "plugin.json", "skills/teamies/SKILL.md"],
+    );
+    const manifest = fs.readFileSync(path.join(out, "teamies", "plugin.json"), "utf8");
+    assert.doesNotMatch(manifest, /hook/);
+    const mcp = JSON.parse(fs.readFileSync(path.join(out, "teamies", "mcp.json"), "utf8"));
+    assert.equal(mcp.mcpServers.teamies.url, address);
+    assert.equal(fs.readFileSync(path.join(out, "teamies.zip")).subarray(0, 2).toString(), "PK");
+  } finally {
+    server.close();
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

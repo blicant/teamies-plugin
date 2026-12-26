@@ -7,7 +7,7 @@ description: Work on tasks in Teamies. Use it for a Teamies task link or number,
 
 These steps need only the Teamies tools. If they are missing, ask the person to connect Teamies in this app, and stop.
 
-**How much.** "Take my next task" is one task. "Work through my Teamies list" is all of them, one after the other. A line that starts with `Teamies:` says that something waits, not what: call the tool it names. A task that comes this way is one task, unless the person asked for the whole list.
+**How much.** "Take my next task" is one task. "Work through my Teamies list" is all of them, one after the other. A line that starts with `Teamies:` says that something waits, not what: call the tool it names. If it names two, call `check_messages` first, and `next_task` when no message was there. A task that comes this way is one task, unless the person asked for the whole list.
 
 **You coordinate, a helper works.** If your app has sub-agents, give each task to one fresh sub-agent, one at a time. It does everything from step 1 on, and gives you back a few lines: what is done, what waits, links. Don't read the code or the long task yourself, so that this chat stays small. Without sub-agents, do the steps here.
 

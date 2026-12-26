@@ -1,10 +1,19 @@
 {
   "name": "teamies",
+  "displayName": "Teamies",
   "version": "0.1.0",
   "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and begins by itself when you give it something, while its chat is open and idle.",
-  "author": { "name": "Teamies", "url": "https://github.com/itsrebil/teamies-plugin" },
+  "author": {
+    "name": "Teamies",
+    "url": "https://github.com/itsrebil/teamies-plugin"
+  },
   "repository": "https://github.com/itsrebil/teamies-plugin",
-  "keywords": ["teamies", "tasks", "project management"],
+  "license": "Apache-2.0",
+  "keywords": [
+    "teamies",
+    "tasks",
+    "project management"
+  ],
   "userConfig": {
     "address": {
       "type": "string",
@@ -14,6 +23,11 @@
     }
   },
   "mcpServers": {
-    "teamies": { "type": "http", "url": "${user_config.address}" }
-  }
+    "teamies": {
+      "type": "http",
+      "url": "${user_config.address}"
+    }
+  },
+  "icon": "./assets/icon.png",
+  "privacyPolicyUrl": "https://github.com/itsrebil/teamies-plugin#what-it-sees-and-sends"
 }

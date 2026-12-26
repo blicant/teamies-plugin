@@ -1,16 +1,30 @@
 {
   "name": "teamies",
   "version": "0.1.0",
-  "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and shows its helpers.",
-  "author": { "name": "Teamies", "url": "https://github.com/itsrebil/teamies-plugin" },
+  "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and asks you when it is stuck.",
+  "author": {
+    "name": "Teamies",
+    "url": "https://github.com/itsrebil/teamies-plugin"
+  },
   "repository": "https://github.com/itsrebil/teamies-plugin",
+  "license": "Apache-2.0",
   "skills": "./skills/",
   "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "Teamies",
-    "shortDescription": "Work with your tasks in Teamies",
+    "shortDescription": "Your tasks in Teamies",
     "developerName": "Teamies",
     "category": "Productivity",
-    "capabilities": ["Read", "Write"]
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "longDescription": "Your AI takes its next task from Teamies, logs the steps that matter, asks you when it is stuck and finishes. It sees and changes only what you allowed when you signed in.",
+    "defaultPrompt": [
+      "Take my next task from Teamies",
+      "Work through my Teamies list"
+    ],
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
   }
 }

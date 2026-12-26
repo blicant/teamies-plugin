@@ -327,6 +327,22 @@ test("sends what a hook couldn't", async () => {
   assert.equal(report.body.helpers[0].id, "helper-00001");
 });
 
+test("opens no line that others could read", async () => {
+  connect();
+  const opened = [];
+  const Socket = class {
+    constructor(url) {
+      opened.push(url);
+    }
+    close() {}
+  };
+  const line = (url) => ({ line: { url, pass: "a.b.c" } });
+  teamies.answers = [line("ws://teamies.example/line"), line("https://x.example"), line("wss://teamies.example/line")];
+  start({ Socket, times: { ...FAST, slow: 30 } });
+  await until(() => opened.length, "a line");
+  assert.deepEqual(opened, ["wss://teamies.example/line"]);
+});
+
 test("asks slowly where there are no lines", async () => {
   connect();
   start({ Socket: null, times: { ...FAST, slow: 50 } });

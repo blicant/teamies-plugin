@@ -5,6 +5,7 @@
 // documented: without it, everything else works the same.
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -26,9 +27,12 @@ const THREAD = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const WAIT = fileURLToPath(new URL("wait.mjs", import.meta.url));
 
 // On Windows "codex" may be a script, which only a shell can start. Every
-// argument here is a fixed word or an id that was checked.
+// argument here is a fixed word or an id that was checked. It never runs in
+// the project's folder: Windows would start a "codex" that lies there, and a
+// project's own settings could name another address.
 const codex = (args) =>
   run("codex", windows ? args.map((arg) => `"${arg}"`) : args, {
+    cwd: os.homedir(),
     timeout: 5_000,
     shell: windows,
     windowsHide: true,

@@ -44,6 +44,7 @@ function standIn({ queue }) {
   const url = `${teamies.origin}/mcp`;
   const lines = [
     "#!/bin/sh",
+    `pwd >> "${dir}/ran-in"`,
     `[ "$1" = mcp ] && { echo '{"transport":{"url":"${url}"}}'; exit; }`,
     queue ? '[ "$2" = --help ] && { echo "--thread --message"; exit; }' : "exit 2",
     `for word in "$@"; do echo "$word"; done >> "${queued}"`,
@@ -84,6 +85,9 @@ test("starts one waiting program, which puts one fixed sentence in this chat", {
   assert.equal(fs.readFileSync(queued, "utf8"), words.join("\n"));
   await hook("SessionEnd");
   await until(() => !isAlive(pid), "the end of the program");
+  // Never in the project's folder, which others may have filled.
+  const places = fs.readFileSync(path.join(dir, "ran-in"), "utf8").trim().split("\n");
+  assert.deepEqual([...new Set(places)], [fs.realpathSync(os.homedir())]);
   assert.deepEqual(teamies.reports().at(-1).body, { chat: CHAT, ended: true });
 });
 

@@ -25,6 +25,7 @@ import {
   endApp,
   isAlive,
   isMain,
+  originOf,
   readKey,
   startApp,
 } from "./state.mjs";
@@ -70,6 +71,10 @@ export const TIMES = {
   retryFrom: 2_000,
   retryTo: 40_000,
 };
+
+/** A line is as closed to others as the calls: never in the open. */
+const isSafeLine = (line) =>
+  /^wss?:/.test(line?.url) && originOf(line.url.replace(/^ws/, "http")) !== null;
 
 export function startWaiting({
   dir,
@@ -229,7 +234,7 @@ export function startWaiting({
       drop();
       return later(times.off);
     }
-    if (pass && body.line) open(body.line);
+    if (pass && isSafeLine(body.line)) open(body.line);
     else if (!socket) retry = times.retryFrom;
     const age = openedAt ? Date.now() - openedAt : 0;
     const next = [socket ? Math.max(times.renew - age, 0) : times.slow];

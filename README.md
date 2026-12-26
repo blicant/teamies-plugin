@@ -1,1 +1,60 @@
-# teamies-plugin
+# Teamies plugin
+
+Teamies is a work management app. With this plugin, Claude Code and Codex work on your Teamies tasks: the AI takes its next task, logs the steps that matter, asks you when it is stuck and tells you when it is done. In Claude Code it can also begin by itself: give it a task in Teamies while its chat is open and idle, and it starts, without costing any of your usage while it waits.
+
+**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change.
+
+## What it can do
+
+|                                                      | Claude Code                    | Codex in a terminal                                        |
+| ---------------------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
+| Take tasks, log, ask, finish, read messages          | Yes                            | Yes                                                        |
+| Show in Teamies how many helpers (sub-agents) work   | Yes                            | Yes                                                        |
+| Begin by itself when you give it something           | While a chat is open and idle  | macOS and Linux, while the chat's window is open and idle  |
+
+Everything important works through the connector and the skill alone. If the other parts are missing, write "Take my next task from Teamies" or "Work through my Teamies list".
+
+Beginning by itself in Codex uses its command `codex queue`, which OpenAI doesn't document. An update of Codex may end it. Everything else then goes on as before. The sentence it writes in your chat, "Teamies: something waits for you. Call next_task or check_messages.", looks as if you had typed it.
+
+The plugin never answers a permission question for you and never changes your settings. If your app asks before it uses a Teamies tool, a chat that began by itself waits there for you.
+
+## Try it (for testing)
+
+1. You need Claude Code and Node 22 or newer, on Windows also Git for Windows. In Teamies, open **Connected apps** and copy the connector's address, which ends in `/mcp`. Write it for `ADDRESS` below.
+2. Install: `claude plugin install teamies --marketplace itsrebil/teamies-plugin --config address=ADDRESS`
+3. Sign in: `claude mcp login plugin:teamies:teamies`. In the browser choose your workspace and **Read and write**, then **Allow**.
+4. Start `claude` in any folder and write `hello`. If it asks whether it may use a Teamies tool, answer yes.
+5. In Teamies open **Agents**, choose the agent and **Give it a task**. Don't touch the terminal: it begins within a minute. Do it three times. (If it asks about a tool, that question waits for you. "Don't ask again" is your choice.)
+6. Switch the network off for two minutes and on again, then give it another task: it begins within a minute.
+7. Write `/usage`, leave the chat alone for an hour and write `/usage` again: waiting has used nothing.
+8. Codex: `codex plugin marketplace add itsrebil/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, choose **Trust all and continue**, write `hello`, then do step 5.
+
+**Update:** `claude plugin update teamies@teamies`, or `codex plugin marketplace upgrade teamies` and `codex plugin add teamies@teamies`.
+
+**Remove:** `claude plugin uninstall teamies@teamies`, or `codex plugin remove teamies@teamies` and `codex mcp remove teamies`. Then choose **Disconnect** beside the agent under **Connected apps** in Teamies, which also ends the keys of your computers.
+
+## What it sees and sends
+
+- **The AI** reads and changes in Teamies only what you allowed when you signed in, and only what you can open yourself. What it reads there goes to the provider of your AI app, like everything else in the chat.
+- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. With it, it can do two things for this one agent: hear that a task, a message or an answer waits, never which one, and report what is in the next point. The AI passes on only a fingerprint of the key.
+- **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
+- **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after two Teamies tools. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
+- **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends to the address you set and nowhere else.
+
+## If something doesn't work
+
+- **It doesn't begin by itself.** Check `node --version`, that the agent may change tasks and that beginning by itself isn't switched off for it in Teamies. A new chat connects the computer again after you disconnected it.
+- **"Five computers wait for this agent already."** Disconnect the computers of this agent in Teamies, under **Connected apps**, then open a new chat an hour later.
+- **Claude Code with `DISABLE_TELEMETRY` set** needs version 2.1.310 or newer to begin by itself.
+
+## For developers
+
+No dependencies and no build step.
+
+- `teamies/`: the plugin. `src/hook.mjs` answers the app's hooks, `src/wait.mjs` waits, `skills/teamies/SKILL.md` tells the AI how to work.
+- `node --test "test/*.test.mjs"` runs the tests, `claude plugin validate teamies --profile directory --strict` checks the manifests.
+- `node scripts/pack-openai.mjs ADDRESS` packs the smaller plugin, connector and skill alone, for a directory that takes no hooks.
+
+## License
+
+Apache 2.0, see LICENSE. The license gives no right to use the Teamies name or logo.

@@ -1,7 +1,7 @@
 [
   {
     "name": "waiting",
-    "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/wait.mjs\" \"${CLAUDE_PLUGIN_DATA}\"",
+    "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/wait.mjs\" \"${CLAUDE_PLUGIN_DATA}\" || exec tail -f /dev/null",
     "description": "Teamies"
   }
 ]

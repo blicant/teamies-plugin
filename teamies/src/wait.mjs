@@ -21,6 +21,7 @@ import {
   chatDir,
   chatOfWindow,
   dropKey,
+  endApp,
   isAlive,
   isMain,
   readKey,
@@ -326,7 +327,10 @@ if (isMain(import.meta.url)) {
   const chat = codex ? thread : process.env.CLAUDE_CODE_SESSION_ID;
   const pid = Number(codex ? window : process.env.CLAUDE_PID) || null;
   const appRuns = () => !pid || isAlive(pid);
-  const exit = () => process.exit(0);
+  const exit = () => {
+    if (dir && !appRuns()) endApp(dir, pid);
+    process.exit(0);
+  };
   // Whatever goes wrong, ending would start a turn of the AI.
   process.on("uncaughtException", () => {});
   process.on("unhandledRejection", () => {});
@@ -338,9 +342,12 @@ if (isMain(import.meta.url)) {
     const wanted = () =>
       waiterOf(dir, chat) === process.pid && chatOfWindow(dir, pid) === chat;
     const say = () => queue(chat);
+    // Codex says nothing when a turn fails, at a usage limit for example, and
+    // its queue waits for the end of a turn by itself.
+    const times = { ...TIMES, turn: 30 * MINUTE };
     // The file with this program's number is written right after its start.
     setTimeout(() => {
-      startWaiting({ dir, chat, appRuns, wanted, say, exit });
+      startWaiting({ dir, chat, appRuns, wanted, say, exit, times });
     }, 1_000);
   } else {
     startApp(dir, pid, chat);

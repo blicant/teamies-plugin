@@ -45,6 +45,17 @@ test("no hook answers a permission question", () => {
   }
 });
 
+test("the app waits until a new key is noted", () => {
+  // In the background it would be lost when a short chat ends right after.
+  for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
+    const { hooks } = json(`teamies/${file}`);
+    const groups = [...hooks.PostToolUse, ...(hooks.PostToolUseFailure ?? [])];
+    const found = groups.filter(({ matcher }) => new RegExp(matcher).test("mcp__teamies__connect_helper"));
+    assert.ok(found.length > 0);
+    for (const { hooks: [hook] } of found) assert.ok(!hook.async, file);
+  }
+});
+
 test("no address of a Teamies in any file", () => {
   // Pages people may read, and names nobody owns.
   const known =

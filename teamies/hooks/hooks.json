@@ -112,7 +112,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "mcp__.*teamies.*__(start_work|connect_helper)",
+        "matcher": "mcp__.*teamies.*__start_work",
         "hooks": [
           {
             "type": "command",
@@ -123,6 +123,20 @@
             ],
             "async": true,
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*teamies.*__connect_helper",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
+              "claude"
+            ],
+            "timeout": 10
           }
         ]
       }
@@ -138,8 +152,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
               "claude"
             ],
-            "async": true,
-            "timeout": 30
+            "timeout": 10
           }
         ]
       }

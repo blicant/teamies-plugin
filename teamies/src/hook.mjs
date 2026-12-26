@@ -63,7 +63,7 @@ async function connectAnswered(dir, chat, event) {
     // Teamies ends a key that nothing has used within a day, and in many
     // chats no waiting program runs. So it is used now, with an empty report.
     note(dir, chat, {});
-    return flush(dir, chat);
+    return flush(dir, chat, 0);
   }
   // Claude Code may put words of its own around an error.
   const text = typeof said === "string" ? said : JSON.stringify(said ?? "");

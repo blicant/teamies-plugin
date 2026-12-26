@@ -1,5 +1,6 @@
 // What the plugin keeps on this computer, all in its own data folder:
 //   key.json          the key of this computer and the address it is for
+//   pause.json        until when no report is sent (see report.mjs)
 //   chats/<chat>/     one folder for each open chat (see report.mjs)
 //   apps/<pid>.json   which chat an open app window started with
 import { createHash, randomBytes } from "node:crypto";
@@ -7,9 +8,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Teamies takes a key for 90 days; a new one is made a week before. */
-const KEY_DAYS = 83;
+/**
+ * A key that works is kept: Teamies counts each one as a computer. It ends a
+ * year after it was made, whatever happens, so a new one is made a week before.
+ */
+const KEY_DAYS = 358;
 const DAY = 24 * 60 * 60_000;
+/** After Teamies refused the key, chats leave it alone for this long. */
+const REFUSED_MS = 60 * 60_000;
 
 export const fingerprintOf = (key) =>
   createHash("sha256").update(key).digest("hex");
@@ -22,12 +28,32 @@ export function readJson(file) {
   }
 }
 
-/** Writes a whole file or nothing, readable only for this user. */
-export function writeJson(file, value) {
+function writePart(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const part = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
   fs.writeFileSync(part, JSON.stringify(value), { mode: 0o600, flag: "wx" });
-  fs.renameSync(part, file);
+  return part;
+}
+
+/** Writes a whole file or nothing, readable only for this user. */
+export function writeJson(file, value) {
+  fs.renameSync(writePart(file, value), file);
+}
+
+/** The same, only if there is none yet. False: somebody else was first. */
+function writeNewJson(file, value) {
+  const part = writePart(file, value);
+  try {
+    fs.linkSync(part, file);
+    return true;
+  } catch (error) {
+    if (error?.code === "EEXIST") return false;
+    // A disk without links.
+    fs.copyFileSync(part, file);
+    return true;
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
 }
 
 /**
@@ -58,21 +84,40 @@ export function keyFor(dir, origin, now = Date.now()) {
   if (known?.origin === origin && now - known.madeAt < KEY_DAYS * DAY) {
     return known;
   }
+  if (known) dropKey(dir, known.key);
   const made = {
     origin,
     key: `tmc_hk_${randomBytes(32).toString("base64url")}`,
     madeAt: now,
     connected: false,
   };
-  writeJson(keyFile(dir), made);
-  return made;
+  // Two chats that open together agree on one key.
+  return writeNewJson(keyFile(dir), made) ? made : (readKey(dir) ?? made);
 }
 
-/** Teamies knows the key now, or (401) not any more. */
-export function setConnected(dir, key, connected) {
+const changeKey = (dir, key, change) => {
   const known = readKey(dir);
-  if (!known || known.key !== key || known.connected === connected) return;
-  writeJson(keyFile(dir), { ...known, connected });
+  if (known?.key === key) writeJson(keyFile(dir), { ...known, ...change });
+};
+
+/** Teamies knows this key now. */
+export const keyConnected = (dir, key) =>
+  changeKey(dir, key, { connected: true, refusedAt: 0, told: false });
+
+/**
+ * Teamies didn't take the key this time. `told`: the person has heard why,
+ * and doesn't hear it again.
+ */
+export const keyRefused = (dir, key, told, now = Date.now()) =>
+  changeKey(dir, key, { refusedAt: now, ...(told ? { told: true } : {}) });
+
+/** Whether a new chat may offer this key to Teamies. */
+export const mayOffer = (key, now = Date.now()) =>
+  !key.connected && !(now - (key.refusedAt ?? 0) < REFUSED_MS);
+
+/** A key that ended is never offered or used again: the next chat makes one. */
+export function dropKey(dir, key) {
+  if (readKey(dir)?.key === key) fs.rmSync(keyFile(dir), { force: true });
 }
 
 /** Ids of an app are hashed before they are used as a file name. */
@@ -82,6 +127,7 @@ export const shortHash = (id) =>
 export const chatDir = (dir, chat) =>
   path.join(dir, "chats", shortHash(chat));
 
+/** Which chat a window of Claude Code opened with: `apps/<pid>.json`. */
 const appFile = (dir, pid) => path.join(dir, "apps", `${pid}.json`);
 
 /**

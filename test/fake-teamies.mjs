@@ -31,6 +31,8 @@ export async function fakeTeamies() {
     origins: [],
     /** What the next question is answered; the last one stays. */
     answers: [{ status: 200, waiting: null }],
+    /** The status of every report. */
+    reported: 204,
     pong: true,
   };
   const server = http.createServer((request, response) => {
@@ -42,7 +44,7 @@ export async function fakeTeamies() {
       const key = request.headers.authorization;
       fake.calls.push({ name, body, key, at: Date.now() });
       if (name === "chat") {
-        response.writeHead(204);
+        response.writeHead(fake.reported);
         return response.end();
       }
       const answer =
@@ -80,6 +82,8 @@ export async function fakeTeamies() {
     );
     fake.lines.add(socket);
     socket.on("data", (data) => {
+      // A line that is closed properly ends on both sides.
+      if ((data[0] & 0x0f) === 8) return socket.end(Buffer.from([0x88, 0]));
       if (unframe(data) === "ping" && fake.pong) socket.write(frame("pong"));
     });
     const gone = () => fake.lines.delete(socket);
@@ -89,6 +93,11 @@ export async function fakeTeamies() {
   fake.origin = `http://127.0.0.1:${server.address().port}`;
   fake.look = () => fake.lines.forEach((line) => line.write(frame("look")));
   fake.cut = () => fake.lines.forEach((line) => line.destroy());
+  /** Closes every line with a reason, as the Worker does. */
+  fake.close = (code) =>
+    fake.lines.forEach((line) => {
+      line.end(Buffer.from([0x88, 2, code >> 8, code & 0xff]));
+    });
   fake.asked = () => fake.calls.filter((call) => call.name === "waiting");
   fake.reports = () => fake.calls.filter((call) => call.name === "chat");
   fake.stop = () => {

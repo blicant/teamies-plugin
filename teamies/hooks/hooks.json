@@ -8,9 +8,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "timeout": 10
           }
@@ -25,12 +23,9 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
-            "async": true,
-            "timeout": 30
+            "timeout": 5
           }
         ]
       }
@@ -43,9 +38,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "async": true,
             "timeout": 30
@@ -61,9 +54,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "async": true,
             "timeout": 30
@@ -79,9 +70,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "async": true,
             "timeout": 30
@@ -97,9 +86,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "async": true,
             "timeout": 30
@@ -115,9 +102,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "async": true,
             "timeout": 30
@@ -134,9 +119,24 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
+            ],
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "mcp__.*teamies.*__connect_helper",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
+              "claude"
             ],
             "async": true,
             "timeout": 30
@@ -152,9 +152,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude",
-              "${CLAUDE_PLUGIN_DATA}",
-              "${user_config.address}"
+              "claude"
             ],
             "timeout": 5
           }

@@ -6,7 +6,16 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { chatDir, fingerprintOf, originOf, readKey, startApp } from "../teamies/src/state.mjs";
+import {
+  chatDir,
+  dropKey,
+  fingerprintOf,
+  keyFor,
+  mayOffer,
+  originOf,
+  readKey,
+  startApp,
+} from "../teamies/src/state.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const HOOK = fileURLToPath(new URL("../teamies/src/hook.mjs", import.meta.url));
@@ -23,10 +32,16 @@ afterEach(async () => {
 });
 
 /** Runs the hook as the app does. */
-function hook(event, { app = "claude", address = `${teamies.origin}/mcp`, env = {} } = {}) {
+function hook(event, { address = `${teamies.origin}/mcp`, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [HOOK, app, dir, address], {
-      env: { ...process.env, CLAUDE_PID: "", ...env },
+    const child = spawn(process.execPath, [HOOK, "claude"], {
+      env: {
+        ...process.env,
+        CLAUDE_PID: "",
+        CLAUDE_PLUGIN_DATA: dir,
+        CLAUDE_PLUGIN_OPTION_ADDRESS: address,
+        ...env,
+      },
     });
     let out = "";
     let err = "";
@@ -47,6 +62,15 @@ const handOver = () =>
     tool_name: "mcp__plugin_teamies_teamies__connect_helper",
     tool_input: { fingerprint: fingerprintOf(readKey(dir).key) },
     tool_response: answered({ connected: true }),
+  });
+/** Teamies refuses the fingerprint; Claude Code calls that a failure. */
+const refused = (code, as = {}) =>
+  hook({
+    hook_event_name: "PostToolUseFailure",
+    tool_name: "mcp__plugin_teamies_teamies__connect_helper",
+    tool_input: { fingerprint: fingerprintOf(readKey(dir).key) },
+    error: JSON.stringify({ error: code, message: "Five computers wait." }),
+    ...as,
   });
 async function connected() {
   await hook(START);
@@ -81,6 +105,60 @@ test("takes nobody's word for another fingerprint", async () => {
   assert.equal(readKey(dir).connected, false);
 });
 
+test("keeps a key that works for almost a year", () => {
+  const day = 24 * 60 * 60_000;
+  const { key } = keyFor(dir, teamies.origin, 0);
+  assert.equal(keyFor(dir, teamies.origin, 357 * day).key, key);
+  assert.notEqual(keyFor(dir, teamies.origin, 358 * day).key, key);
+});
+
+test("chats that open together offer one key", async () => {
+  const started = await Promise.all(Array.from({ length: 6 }, () => hook(START)));
+  const print = fingerprintOf(readKey(dir).key);
+  for (const { out } of started) assert.ok(out.includes(print), out);
+});
+
+test("a key that ended is never offered again", async () => {
+  await connected();
+  const before = readKey(dir).key;
+  teamies.reported = 401;
+  await hook({ hook_event_name: "SubagentStart", agent_id: "helper-00001", agent_type: "Plan" });
+  assert.equal(readKey(dir), null);
+  const { out } = await hook(START);
+  assert.ok(!out.includes(fingerprintOf(before)));
+  assert.ok(out.includes(fingerprintOf(readKey(dir).key)));
+  // Somebody else's fingerprint.
+  await refused("conflict");
+  assert.equal(readKey(dir), null);
+});
+
+test("too many computers: the person is told once, and no chat keeps trying", async () => {
+  assert.match((await hook(START)).out, /tell the person/);
+  await refused("ai_computers_full");
+  const key = readKey(dir);
+  assert.equal(key.connected, false);
+  assert.equal((await hook(START)).out, "");
+  // An hour later once more, without a word.
+  assert.equal(mayOffer(key, Date.now() + 59 * 60_000), false);
+  assert.equal(mayOffer(key, Date.now() + 61 * 60_000), true);
+  fs.writeFileSync(path.join(dir, "key.json"), JSON.stringify({ ...key, refusedAt: 1 }));
+  const { out } = await hook(START);
+  assert.ok(out.includes(fingerprintOf(key.key)));
+  assert.doesNotMatch(out, /tell the person/);
+});
+
+test("reads a refusal the way Codex gives it, and any other one", async () => {
+  await hook(START);
+  const said = [{ type: "text", text: '{"error":"ai_computers_full","message":"x"}' }];
+  await refused("", { hook_event_name: "PostToolUse", error: undefined, tool_response: said });
+  assert.equal(readKey(dir).told, true);
+  dropKey(dir, readKey(dir).key);
+  await hook(START);
+  await refused("", { error: "Error: something else" });
+  assert.ok(!readKey(dir).told);
+  assert.equal((await hook(START)).out, "");
+});
+
 test("another address gets another key, and an unsafe one none", async () => {
   await connected();
   const before = readKey(dir).key;
@@ -113,6 +191,21 @@ test("an end of a helper that never began is nothing", async () => {
   await connected();
   await hook({ hook_event_name: "SubagentStop", agent_id: "inner-000001", agent_type: "" });
   assert.equal(teamies.calls.length, 0);
+});
+
+test("too many reports: waits a minute and keeps them", async () => {
+  await connected();
+  teamies.reported = 429;
+  const begin = (agent_id) =>
+    hook({ hook_event_name: "SubagentStart", agent_id, agent_type: "Plan" });
+  await begin("helper-00001");
+  teamies.reported = 204;
+  await begin("helper-00002");
+  assert.equal(teamies.reports().length, 1);
+  fs.rmSync(path.join(dir, "pause.json"));
+  await begin("helper-00003");
+  assert.equal(teamies.reports().at(-1).body.helpers.length, 3);
+  assert.equal(readKey(dir).connected, true);
 });
 
 test("tells which work a chat took", async () => {

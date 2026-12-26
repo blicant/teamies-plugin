@@ -5,9 +5,34 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex \"$PLUGIN_DATA\"",
-            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex \"%PLUGIN_DATA%\"",
-            "timeout": 10
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
+            "async": true,
+            "timeout": 30
           }
         ]
       }
@@ -17,8 +42,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex \"$PLUGIN_DATA\"",
-            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex \"%PLUGIN_DATA%\"",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
             "async": true,
             "timeout": 30
           }
@@ -30,10 +55,22 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex \"$PLUGIN_DATA\"",
-            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex \"%PLUGIN_DATA%\"",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
             "async": true,
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
+            "timeout": 3
           }
         ]
       }
@@ -44,8 +81,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex \"$PLUGIN_DATA\"",
-            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex \"%PLUGIN_DATA%\"",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
             "async": true,
             "timeout": 30
           }
@@ -57,9 +94,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex \"$PLUGIN_DATA\"",
-            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex \"%PLUGIN_DATA%\"",
-            "timeout": 5
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
+            "timeout": 3
           }
         ]
       }

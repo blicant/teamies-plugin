@@ -19,5 +19,12 @@ export async function call({ origin, key }, name, body, timeout = 15_000) {
   } catch {
     // Not an answer of Teamies': the status says enough.
   }
-  return { status: response.status, body: json };
+  return {
+    status: response.status,
+    body: json,
+    retryAfter: Number(response.headers.get("retry-after")) || 0,
+  };
 }
+
+/** After "too many calls": what Teamies asked for, and never under a minute. */
+export const pauseMs = (retryAfter) => Math.max(60, retryAfter) * 1000;

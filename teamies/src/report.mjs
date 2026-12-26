@@ -9,13 +9,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { call } from "./api.mjs";
+import { call, pauseMs } from "./api.mjs";
 import {
   chatDir,
+  dropKey,
   listFiles,
   readJson,
   readKey,
-  setConnected,
   shortHash,
   writeJson,
 } from "./state.mjs";
@@ -37,6 +37,15 @@ export function readTurn(dir, chat) {
     return { busy, at: fs.statSync(file).mtimeMs };
   } catch {
     return { busy: false, at: 0 };
+  }
+}
+
+/** An open chat keeps its folder (see tidy), also when nothing happens in it. */
+export function touch(dir, chat) {
+  try {
+    fs.utimesSync(chatDir(dir, chat), new Date(), new Date());
+  } catch {
+    // The chat has ended.
   }
 }
 
@@ -89,10 +98,17 @@ function lock(folder) {
 const waiting = (folder) =>
   listFiles(folder, "e-").filter((name) => name.endsWith(".json"));
 
+const pauseFile = (dir) => path.join(dir, "pause.json");
+const paused = (dir) => (readJson(pauseFile(dir))?.until ?? 0) > Date.now();
+
+/** Whether a report didn't get through and nobody sends it now. */
+export const leftOver = (dir, chat) =>
+  !paused(dir) && waiting(chatDir(dir, chat)).length > 0;
+
 /** Sends what waits, for every hook that noted something meanwhile too. */
 export async function flush(dir, chat, together = TOGETHER_MS) {
   const folder = chatDir(dir, chat);
-  while (waiting(folder).length > 0) {
+  while (!paused(dir) && waiting(folder).length > 0) {
     const unlock = lock(folder);
     if (!unlock) return;
     try {
@@ -117,10 +133,16 @@ async function sendSome(dir, chat, folder) {
   }
   const events = names.map((name) => readJson(path.join(folder, name)));
   const report = merge(events.filter(Boolean));
-  const { status } = await call(key, "chat", { chat, ...report });
-  if (status === 401) setConnected(dir, key.key, false);
-  // A refusal is the same the second time; the rest goes with the next hook.
-  if (status >= 500 || status === 429) return false;
+  const { status, retryAfter } = await call(key, "chat", { chat, ...report })
+    // Not reachable.
+    .catch(() => ({ status: 503, retryAfter: 0 }));
+  if (status === 401) dropKey(dir, key.key);
+  if (status >= 500 || status === 429) {
+    // Later, with the next hook or from the waiting program.
+    writeJson(pauseFile(dir), { until: Date.now() + pauseMs(retryAfter) });
+    return false;
+  }
+  // Told (204), or a refusal that is the same the second time.
   forget();
   return true;
 }
@@ -129,7 +151,11 @@ async function sendSome(dir, chat, folder) {
 export async function end(dir, chat) {
   const folder = chatDir(dir, chat);
   const known = fs.existsSync(folder);
-  fs.rmSync(folder, { recursive: true, force: true });
+  try {
+    fs.rmSync(folder, { recursive: true, force: true });
+  } catch {
+    // Windows keeps a folder that a program still watches; its files are gone.
+  }
   const key = readKey(dir);
   if (known && key?.connected) {
     await call(key, "chat", { chat, ended: true }, 1_000);

@@ -92,7 +92,13 @@ export function keyFor(dir, origin, now = Date.now()) {
     connected: false,
   };
   // Two chats that open together agree on one key.
-  return writeNewJson(keyFile(dir), made) ? made : (readKey(dir) ?? made);
+  if (writeNewJson(keyFile(dir), made)) return made;
+  const first = readKey(dir);
+  if (first) return first;
+  // A file nobody can read, after a power cut for example. Left there, every
+  // chat would offer a key that isn't kept.
+  writeJson(keyFile(dir), made);
+  return made;
 }
 
 const changeKey = (dir, key, change) => {
@@ -165,12 +171,14 @@ export const listFiles = (dir, prefix) => {
   }
 };
 
-/** Folders of chats nobody has touched for a week. */
+/** Folders of chats nobody has touched for a week, and windows long closed. */
 export function tidy(dir, now = Date.now()) {
   for (const kind of ["chats", "apps"]) {
     const parent = path.join(dir, kind);
     for (const name of listFiles(parent, "")) {
       const full = path.join(parent, name);
+      // A window may stay open for longer.
+      if (kind === "apps" && isAlive(parseInt(name, 10))) continue;
       try {
         if (now - fs.statSync(full).mtimeMs > 7 * DAY) {
           fs.rmSync(full, { recursive: true, force: true });

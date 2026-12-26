@@ -52,7 +52,7 @@ export function touch(dir, chat) {
 export const helpersRunning = (dir, chat) =>
   listFiles(chatDir(dir, chat), "h-").length;
 
-/** Notes one thing. `event`: { works } | { helper } | { done }. */
+/** Notes one thing. `event`: { works } | { helper } | { done } | {}. */
 export function note(dir, chat, event) {
   const folder = chatDir(dir, chat);
   const { helper, done } = event;
@@ -120,6 +120,13 @@ export async function flush(dir, chat, together = TOGETHER_MS) {
   }
 }
 
+/** One report. A key that has ended is dropped: the next chat makes another. */
+export async function tell(dir, key, report, timeout) {
+  const answer = await call(key, "chat", report, timeout);
+  if (answer.status === 401) dropKey(dir, key.key);
+  return answer;
+}
+
 async function sendSome(dir, chat, folder) {
   const names = waiting(folder).slice(0, PER_CALL);
   const forget = () => {
@@ -133,10 +140,9 @@ async function sendSome(dir, chat, folder) {
   }
   const events = names.map((name) => readJson(path.join(folder, name)));
   const report = merge(events.filter(Boolean));
-  const { status, retryAfter } = await call(key, "chat", { chat, ...report })
+  const { status, retryAfter } = await tell(dir, key, { chat, ...report })
     // Not reachable.
     .catch(() => ({ status: 503, retryAfter: 0 }));
-  if (status === 401) dropKey(dir, key.key);
   if (status >= 500 || status === 429) {
     // Later, with the next hook or from the waiting program.
     writeJson(pauseFile(dir), { until: Date.now() + pauseMs(retryAfter) });
@@ -158,6 +164,6 @@ export async function end(dir, chat) {
   }
   const key = readKey(dir);
   if (known && key?.connected) {
-    await call(key, "chat", { chat, ended: true }, 1_000);
+    await tell(dir, key, { chat, ended: true }, 1_000);
   }
 }

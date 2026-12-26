@@ -53,12 +53,18 @@ export function toolResult(response) {
 }
 
 /** What Teamies said to the fingerprint the AI passed on. */
-function connectAnswered(dir, event) {
+async function connectAnswered(dir, chat, event) {
   const key = readKey(dir);
   if (!key || event.tool_input?.fingerprint !== fingerprintOf(key.key)) return;
   const said = event.tool_response ?? event.error;
   const result = toolResult(said);
-  if (result?.connected === true) return keyConnected(dir, key.key);
+  if (result?.connected === true) {
+    keyConnected(dir, key.key);
+    // Teamies ends a key that nothing has used within a day, and in many
+    // chats no waiting program runs. So it is used now, with an empty report.
+    note(dir, chat, {});
+    return flush(dir, chat);
+  }
   // Claude Code may put words of its own around an error.
   const text = typeof said === "string" ? said : JSON.stringify(said ?? "");
   const code = result?.error ?? /\\?"error\\?":\\?"(\w+)/.exec(text)?.[1];
@@ -106,7 +112,7 @@ export async function handle(event, { app, dir, address, pid }) {
     case "PostToolUse":
     case "PostToolUseFailure": {
       if (String(event.tool_name).endsWith("connect_helper")) {
-        connectAnswered(dir, event);
+        await connectAnswered(dir, chat, event);
         return null;
       }
       const work = toolResult(event.tool_response)?.work?.sessionId;

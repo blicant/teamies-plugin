@@ -15,6 +15,7 @@ import {
   originOf,
   readKey,
   startApp,
+  tidy,
 } from "../teamies/src/state.mjs";
 import { readTurn } from "../teamies/src/report.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
@@ -76,6 +77,7 @@ const refused = (code, as = {}) =>
 async function connected() {
   await hook(START);
   await handOver();
+  teamies.calls.length = 0;
 }
 
 test("gives the AI a fingerprint, never the key, until it is known", async () => {
@@ -85,9 +87,55 @@ test("gives the AI a fingerprint, never the key, until it is known", async () =>
   assert.equal(err, "");
   assert.ok(out.includes(fingerprintOf(key)));
   assert.ok(!out.includes(key));
+  assert.equal(teamies.calls.length, 0);
   await handOver();
   assert.equal((await hook(START)).out, "");
-  assert.equal(teamies.calls.length, 0);
+});
+
+test("uses a new key at once, also where no program waits", async () => {
+  // Teamies ends one that nothing has used within a day.
+  await hook(START);
+  const { key } = readKey(dir);
+  await handOver();
+  const [first, ...more] = teamies.reports();
+  assert.deepEqual(more, []);
+  assert.equal(first.key, `Bearer ${key}`);
+  assert.deepEqual(first.body, { chat: CHAT, works: [], helpers: [], helpersDone: [] });
+});
+
+test("a first use that didn't get through is made up for at the end of the chat", async () => {
+  await hook(START);
+  teamies.reported = 503;
+  await handOver();
+  teamies.reported = 204;
+  await hook({ hook_event_name: "SessionEnd", reason: "other" });
+  assert.deepEqual(teamies.reports().at(-1).body, { chat: CHAT, ended: true });
+  assert.equal(readKey(dir).connected, true);
+});
+
+test("a key that ended is noticed at the end of a chat too", async () => {
+  await connected();
+  const before = readKey(dir).key;
+  teamies.reported = 401;
+  await hook(START);
+  await hook({ hook_event_name: "SessionEnd", reason: "other" });
+  assert.equal(readKey(dir), null);
+  const { out } = await hook(START);
+  assert.notEqual(readKey(dir).key, before);
+  assert.ok(out.includes(fingerprintOf(readKey(dir).key)));
+});
+
+test("a broken key file is replaced, not offered again and again", async () => {
+  fs.writeFileSync(path.join(dir, "key.json"), "");
+  const { out } = await hook(START);
+  assert.ok(out.includes(fingerprintOf(readKey(dir).key)));
+});
+
+test("tidies up after a week, but not a window that is still open", () => {
+  startApp(dir, process.pid, "open-chat");
+  startApp(dir, 2 ** 30, "closed-chat");
+  tidy(dir, Date.now() + 8 * 24 * 60 * 60_000);
+  assert.deepEqual(fs.readdirSync(path.join(dir, "apps")), [`${process.pid}.json`]);
 });
 
 test("keeps the key readable for its owner only", { skip: process.platform === "win32" }, async () => {

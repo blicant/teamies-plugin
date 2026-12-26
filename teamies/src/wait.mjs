@@ -15,6 +15,7 @@ import {
   helpersRunning,
   leftOver,
   readTurn,
+  tell,
   touch,
 } from "./report.mjs";
 import {
@@ -283,7 +284,7 @@ export function startWaiting({
         stillAt = now;
         const key = readKey(dir);
         if (key?.connected && helpersRunning(dir, chat) > 0) {
-          await call(key, "chat", { chat, still: true });
+          await tell(dir, key, { chat, still: true });
         }
       }
     } catch {

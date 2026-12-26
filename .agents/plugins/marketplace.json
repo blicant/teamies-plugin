@@ -1,0 +1,12 @@
+{
+  "name": "teamies",
+  "interface": { "displayName": "Teamies" },
+  "plugins": [
+    {
+      "name": "teamies",
+      "source": { "source": "local", "path": "./teamies" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,363 @@
+// The waiting program. It runs beside one open chat and asks Teamies whether
+// something waits: without the AI, over a line that is silent until then.
+//   Claude Code: `node wait.mjs <data folder>`, a plugin monitor. Each line it
+//     prints starts a turn of the AI, and so would its end. So it prints only
+//     when something waits, and never ends while the chat is open.
+//   Codex: `node wait.mjs <data folder> codex <chat> <window>`, started by
+//     the hook (codex.mjs). `window` is the number of its program.
+import fs from "node:fs";
+
+import { call, pauseMs } from "./api.mjs";
+import { queue, waiterOf } from "./codex.mjs";
+import {
+  end,
+  flush,
+  helpersRunning,
+  leftOver,
+  readTurn,
+  tell,
+  touch,
+} from "./report.mjs";
+import {
+  chatDir,
+  chatOfWindow,
+  dropKey,
+  endApp,
+  isAlive,
+  isMain,
+  originOf,
+  readKey,
+  startApp,
+} from "./state.mjs";
+
+const PROTOCOL = "teamies.agent.v1";
+// A chat that nobody has written in yet hasn't seen the names of its tools.
+const FIND = "If you don't see that tool, search your tools for it.";
+export const LINES = {
+  task: `Teamies: a task waits for you. Call next_task and follow its "begin". ${FIND}`,
+  message: `Teamies: a message from the person you work for waits. Call check_messages. ${FIND}`,
+  answers: `Teamies: the person you work for answered your questions. Call check_messages. ${FIND}`,
+};
+
+/** So many lines in a row that didn't hold: this network lets none through. */
+const LINES_TRIED = 12;
+
+/** Why Teamies closed a line. */
+const PASS_OVER = 4401;
+const ACCESS_CHANGED = 4403;
+const TOO_MANY = 4429;
+
+const MINUTE = 60_000;
+export const TIMES = {
+  /** Is the line alive, is the app still there, did the turn end. */
+  beat: 30_000,
+  /** A dead line is noticed after this. */
+  pong: 12_000,
+  /** A line has a pass for an hour: a new one before that. */
+  renew: 55 * MINUTE,
+  /** Teamies said that nothing starts by itself: ask again. */
+  off: 60 * MINUTE,
+  /** Without a line: this often. */
+  slow: 5 * MINUTE,
+  /** Helpers that run for long are still there. */
+  still: 45 * MINUTE,
+  /** After this without the end of a turn, one was missed. */
+  turn: 120 * MINUTE,
+  /** A turn begins at most this long after a line was printed. */
+  begin: 5 * MINUTE,
+  /** A line that lived this long was a good one. */
+  good: MINUTE,
+  /** Not reachable: from 2 seconds to a minute, never all at once. */
+  retryFrom: 2_000,
+  retryTo: 40_000,
+};
+
+/** A line is as closed to others as the calls: never in the open. */
+const isSafeLine = (line) =>
+  /^wss?:/.test(line?.url) && originOf(line.url.replace(/^ws/, "http")) !== null;
+
+export function startWaiting({
+  dir,
+  chat,
+  /** Whether the app is still there. */
+  appRuns = () => true,
+  /** Whether the chat still wants this program. */
+  wanted = () => true,
+  say,
+  exit,
+  times = TIMES,
+  // Node before 22 has none: then it asks slowly.
+  Socket = globalThis.WebSocket,
+}) {
+  let socket = null;
+  let openedAt = 0;
+  let pong = 0;
+  let timer = null;
+  let asking = false;
+  let ended = false;
+  let sending = false;
+  let retry = times.retryFrom;
+  let badLines = 0;
+  /** Until then this chat does without a line. */
+  let noLineBefore = Socket ? 0 : Infinity;
+  /** Something came while the AI had a turn, or during a question. */
+  let missed = false;
+  /** Teamies has more for this chat once it has finished what it does. */
+  let afterTurn = false;
+  let toldAt = 0;
+  let stillAt = Date.now();
+  let touchedAt = 0;
+  /** The key Teamies knows; null while the AI hasn't handed it over. */
+  let using = null;
+
+  const busy = () => {
+    const now = Date.now();
+    const turn = readTurn(dir, chat);
+    if (turn.busy) return now - turn.at < times.turn;
+    // Told a moment ago, and that turn hasn't begun yet.
+    return turn.at < toldAt && now - toldAt < times.begin;
+  };
+
+  const later = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void ask(), ms);
+  };
+  /** A little apart, so that not every computer comes back at once. */
+  const laterAgain = (atLeast = 0) => {
+    later(Math.max(atLeast, retry) * (1 + Math.random() / 2));
+    retry = Math.min(retry * 2, times.retryTo);
+  };
+
+  const close = (line) => {
+    if (!line) return;
+    line.onopen = line.onmessage = line.onerror = line.onclose = null;
+    try {
+      line.close();
+    } catch {
+      // Closed already.
+    }
+  };
+  const drop = () => {
+    close(socket);
+    socket = null;
+    openedAt = 0;
+  };
+
+  function lost(line, code) {
+    if (line !== socket) return;
+    const good = openedAt > 0 && Date.now() - openedAt > times.good;
+    drop();
+    if (good) retry = times.retryFrom;
+    badLines = good ? 0 : badLines + 1;
+    // Newer chats of this computer have the lines, and coming back at once
+    // would only push one of them out.
+    if (code === TOO_MANY || badLines >= LINES_TRIED) {
+      badLines = 0;
+      noLineBefore = Date.now() + times.off;
+      return later(times.slow * (0.5 + Math.random()));
+    }
+    // Everything that happened meanwhile is answered by asking, once.
+    if (good && (code === PASS_OVER || code === ACCESS_CHANGED)) {
+      return later(Math.random() * times.retryFrom);
+    }
+    laterAgain();
+  }
+
+  function open({ url, pass }) {
+    const before = socket;
+    const line = new Socket(url, [PROTOCOL, pass]);
+    socket = line;
+    openedAt = 0;
+    pong = Date.now();
+    line.onopen = () => {
+      openedAt = pong = Date.now();
+      // The old line listened until now. Without one, something may have
+      // come between the answer and this moment.
+      if (before) close(before);
+      else void ask();
+    };
+    line.onmessage = ({ data }) => {
+      pong = Date.now();
+      if (data === "look") void ask();
+    };
+    // Until the new one is open, the old one still says when to look.
+    if (before) before.onclose = before.onerror = null;
+    const failed = (code) => {
+      close(before);
+      lost(line, code);
+    };
+    line.onclose = ({ code }) => failed(code);
+    line.onerror = () => failed();
+  }
+
+  /** One question to Teamies; never while the AI has a turn. */
+  async function ask() {
+    if (ended) return;
+    if (!appRuns() || !wanted()) return stop();
+    if (asking || busy()) {
+      missed = true;
+      return;
+    }
+    const key = readKey(dir);
+    using = key?.connected ? key.key : null;
+    if (!using) return drop();
+    asking = true;
+    missed = afterTurn = false;
+    clearTimeout(timer);
+    const now = Date.now();
+    const pass = socket
+      ? openedAt > 0 && now - openedAt >= times.renew
+      : now >= noLineBefore;
+    try {
+      const answer = await call(key, "waiting", { chat, pass });
+      if (ended) return;
+      await heard(answer, key.key, pass);
+    } catch {
+      laterAgain();
+    } finally {
+      asking = false;
+    }
+    if (missed && !busy()) void ask();
+  }
+
+  async function heard({ status, body, retryAfter }, key, pass) {
+    // Disconnected. The next chat makes a new key; this one stays silent
+    // until then.
+    if (status === 401) {
+      dropKey(dir, key);
+      using = null;
+      return drop();
+    }
+    if (status === 429) return laterAgain(pauseMs(retryAfter));
+    if (status >= 500) return laterAgain(retryAfter * 1000);
+    if (status !== 200 || !body?.on) {
+      drop();
+      return later(times.off);
+    }
+    if (pass && isSafeLine(body.line)) open(body.line);
+    else if (!socket) retry = times.retryFrom;
+    const age = openedAt ? Date.now() - openedAt : 0;
+    const next = [socket ? Math.max(times.renew - age, 0) : times.slow];
+    if (body.lookAgainIn) next.push(body.lookAgainIn * 1000);
+    later(Math.min(...next));
+    afterTurn = body.later === true;
+    if (Object.hasOwn(LINES, body.waiting ?? "")) {
+      toldAt = Date.now();
+      // There may be more than this one thing.
+      afterTurn = true;
+      await say(LINES[body.waiting]);
+    }
+  }
+
+  let lastTurn = readTurn(dir, chat).at;
+  /** Something changed in our folder, or the regular look at it. */
+  function check() {
+    if (ended) return;
+    if (!appRuns() || !wanted()) return void stop();
+    const turn = readTurn(dir, chat);
+    const over = !turn.busy && turn.at !== lastTurn;
+    lastTurn = turn.at;
+    const key = readKey(dir);
+    const known = key?.connected ? key.key : null;
+    const added = known !== null && known !== using;
+    if (added) {
+      // Another key has other lines.
+      drop();
+      retry = times.retryFrom;
+      using = known;
+    }
+    if (added || (over && (afterTurn || missed)) || (missed && !busy())) {
+      void ask();
+    }
+  }
+
+  async function beat() {
+    check();
+    if (ended) return;
+    const now = Date.now();
+    if (socket && now - pong > times.beat + times.pong) lost(socket);
+    else if (socket?.readyState === 1) socket.send("ping");
+    if (now - touchedAt > times.off) {
+      touchedAt = now;
+      touch(dir, chat);
+    }
+    if (sending) return;
+    sending = true;
+    try {
+      if (leftOver(dir, chat)) await flush(dir, chat);
+      if (now - stillAt > times.still) {
+        stillAt = now;
+        const key = readKey(dir);
+        if (key?.connected && helpersRunning(dir, chat) > 0) {
+          await tell(dir, key, { chat, still: true });
+        }
+      }
+    } catch {
+      // The next time.
+    } finally {
+      sending = false;
+    }
+  }
+
+  async function stop() {
+    if (ended) return;
+    ended = true;
+    clearInterval(heart);
+    clearTimeout(timer);
+    for (const watcher of watchers) watcher.close();
+    drop();
+    // After a crash nobody else says that the chat is over.
+    if (!appRuns()) await end(dir, chat).catch(() => {});
+    exit?.();
+  }
+
+  const heart = setInterval(() => void beat(), times.beat);
+  const watchers = [dir, chatDir(dir, chat)].flatMap((folder) => {
+    try {
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      const watcher = fs.watch(folder, () => check());
+      // Without it the regular look finds the same, up to 30 seconds later.
+      watcher.on("error", () => watcher.close());
+      return [watcher];
+    } catch {
+      return [];
+    }
+  });
+  void ask();
+  return { stop };
+}
+
+if (isMain(import.meta.url)) {
+  const [dir, app, thread, window] = process.argv.slice(2);
+  const codex = app === "codex";
+  const chat = codex ? thread : process.env.CLAUDE_CODE_SESSION_ID;
+  const pid = Number(codex ? window : process.env.CLAUDE_PID) || null;
+  const appRuns = () => !pid || isAlive(pid);
+  const exit = () => {
+    if (dir && !appRuns()) endApp(dir, pid);
+    process.exit(0);
+  };
+  // Whatever goes wrong, ending would start a turn of the AI.
+  process.on("uncaughtException", () => {});
+  process.on("unhandledRejection", () => {});
+  process.stdout.on("error", exit);
+  if (!dir || !chat) {
+    setInterval(() => appRuns() || exit(), TIMES.beat);
+  } else if (codex) {
+    // Another chat may have its window now.
+    const wanted = () =>
+      waiterOf(dir, chat) === process.pid && chatOfWindow(dir, pid) === chat;
+    const say = () => queue(chat);
+    // Codex says nothing when a turn fails, at a usage limit for example, and
+    // its queue waits for the end of a turn by itself.
+    const times = { ...TIMES, turn: 30 * MINUTE };
+    // The file with this program's number is written right after its start.
+    setTimeout(() => {
+      startWaiting({ dir, chat, appRuns, wanted, say, exit, times });
+    }, 1_000);
+  } else {
+    startApp(dir, pid, chat);
+    const say = (line) => void process.stdout.write(`${line}\n`);
+    startWaiting({ dir, chat, appRuns, say, exit });
+  }
+}

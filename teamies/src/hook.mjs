@@ -91,6 +91,8 @@ export async function handle(event, { app, dir, address, pid }) {
       };
     }
     case "UserPromptSubmit":
+      // Codex says this of a helper too, with the chat's own id.
+      if (event.agent_id) return null;
       setTurn(dir, chat, "busy");
       // Codex may take up an old chat again without a new start.
       if (app === "codex" && readKey(dir)) await startWaiter(dir, chat, event);
@@ -98,6 +100,7 @@ export async function handle(event, { app, dir, address, pid }) {
     case "Stop":
     case "StopFailure":
     case "Interrupt":
+      if (event.agent_id) return null;
       setTurn(dir, chat, "idle");
       return null;
     case "PostToolUse":

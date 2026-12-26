@@ -16,6 +16,7 @@ import {
   readKey,
   startApp,
 } from "../teamies/src/state.mjs";
+import { readTurn } from "../teamies/src/report.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const HOOK = fileURLToPath(new URL("../teamies/src/hook.mjs", import.meta.url));
@@ -185,6 +186,18 @@ test("ten helpers at once are few calls, without prompt or answer", async () => 
   await hook({ hook_event_name: "SubagentStop", agent_id: ids[0], agent_type: "Explore", last_assistant_message: "SECRET" });
   assert.deepEqual(teamies.reports().at(-1).body.helpersDone, [ids[0]]);
   assert.ok(!JSON.stringify(teamies.calls).includes("SECRET"));
+});
+
+test("a turn of a helper isn't a turn of the chat", async () => {
+  await connected();
+  const agent_id = "helper-00001";
+  await hook({ hook_event_name: "UserPromptSubmit", agent_id });
+  assert.equal(readTurn(dir, CHAT).busy, false);
+  await hook({ hook_event_name: "UserPromptSubmit" });
+  await hook({ hook_event_name: "Stop", agent_id });
+  assert.equal(readTurn(dir, CHAT).busy, true);
+  await hook({ hook_event_name: "Stop" });
+  assert.equal(readTurn(dir, CHAT).busy, false);
 });
 
 test("an end of a helper that never began is nothing", async () => {

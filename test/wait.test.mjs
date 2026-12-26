@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { note, setTurn } from "../teamies/src/report.mjs";
-import { keyConnected, keyFor, readKey } from "../teamies/src/state.mjs";
+import { keyConnected, keyFor, mayOffer, readKey } from "../teamies/src/state.mjs";
 import { LINES, TIMES, startWaiting } from "../teamies/src/wait.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
@@ -163,6 +163,34 @@ test("holds no line while nothing starts by itself", async () => {
   await sleep(300);
   assert.equal(teamies.asked().length, 1);
   assert.equal(teamies.lines.size, 0);
+});
+
+test("uses a key as soon as Teamies knows it, not at the next regular look", async () => {
+  keyFor(dir, teamies.origin);
+  start({ times: TIMES });
+  await sleep(100);
+  const at = Date.now();
+  connect();
+  await until(() => teamies.asked().length > 0, "a question");
+  assert.ok(Date.now() - at < 2_000, `${Date.now() - at} ms`);
+});
+
+test("a key that ended before its first use makes room for a new one", async () => {
+  const { key } = keyFor(dir, teamies.origin);
+  teamies.answers = [{ status: 401 }, {}];
+  start();
+  connect();
+  await until(() => readKey(dir) === null, "the key to end");
+  // The next chat makes another one, and this program goes on with that.
+  const next = keyFor(dir, teamies.origin);
+  assert.notEqual(next.key, key);
+  assert.equal(mayOffer(next), true);
+  await sleep(100);
+  assert.equal(teamies.asked().length, 1);
+  connect();
+  await listening();
+  assert.equal(teamies.asked()[1].key, `Bearer ${next.key}`);
+  assert.deepEqual(lines, []);
 });
 
 test("says now and then that helpers still work", async () => {

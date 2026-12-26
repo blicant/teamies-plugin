@@ -2,7 +2,7 @@
 
 Teamies is a work management app. With this plugin, Claude Code and Codex work on your Teamies tasks: the AI takes its next task, logs the steps that matter, asks you when it is stuck and tells you when it is done. In Claude Code it can also begin by itself: give it a task in Teamies while its chat is open and idle, and it starts, without costing any of your usage while it waits.
 
-**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change.
+**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change. So far it was tried on Linux only, not on macOS or Windows.
 
 ## What it can do
 
@@ -39,7 +39,7 @@ The plugin never answers a permission question for you and never changes your se
 - **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. With it, it can do two things for this one agent: hear that a task, a message or an answer waits, never which one, and report what is in the next point. The AI passes on only a fingerprint of the key.
 - **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
 - **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after two Teamies tools. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
-- **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends to the address you set and nowhere else.
+- **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
 
 ## If something doesn't work
 

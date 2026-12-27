@@ -119,6 +119,17 @@
             "timeout": 2
           }
         ]
+      },
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/src/reminder.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\reminder.mjs\" codex",
+            "timeout": 2
+          }
+        ]
       }
     ],
     "SessionEnd": [

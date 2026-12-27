@@ -101,7 +101,7 @@ test("a busy chat finishes first", async () => {
   teamies.answers = [{ waiting: "message" }, { waiting: null }];
   teamies.look();
   await sleep(250);
-  assert.equal(teamies.asked().length, 2);
+  assert.equal(teamies.asked().length, 3);
   assert.deepEqual(lines, []);
   setTurn(dir, CHAT, "idle");
   await until(() => lines.length, "a line of text");

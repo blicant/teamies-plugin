@@ -14,7 +14,7 @@ Teamies is a work management app. With this plugin, Claude Code and Codex work o
 
 Everything important works through the connector and the skill alone. If the other parts are missing, write "Take my next task from Teamies" or "Work through my Teamies list".
 
-Beginning by itself in Codex uses its command `codex queue`, which OpenAI doesn't document. An update of Codex may end it. Everything else then goes on as before. The fixed reminder it writes in your chat looks as if you had typed it. It identifies whether new work, interrupted work or a message waits.
+Beginning by itself in Codex uses `codex queue` when available. Everything else then goes on as before. The fixed reminder it writes in your chat looks as if you had typed it. It identifies whether new work, interrupted work or a message waits.
 
 The plugin never answers a permission question for you and never changes your settings. If your app asks before it uses a Teamies tool, a chat that began by itself waits there for you.
 
@@ -40,6 +40,12 @@ The plugin never answers a permission question for you and never changes your se
 - **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
 - **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
 - **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
+
+## When you answer
+
+After asking a question, the agent ends its turn so a reply can start the next one. During other work, the waiting program keeps listening. A local hook after each tool can tell the agent to check its messages. It ignores tool arguments and results, contacts no service and supplies only a fixed reminder. Several replies before one check share a reminder.
+
+Codex queues one prompt at a time and the plugin retries failed submissions with backoff. A queued prompt can only start after the current turn. During a long turn, the next completed tool gives the agent a chance to check sooner. While a tool or model call is still running, the computer is asleep or the network is down, delivery can take longer than a minute. A command timeout cannot tell the plugin whether the app accepted a prompt.
 
 ## Permission prompts
 

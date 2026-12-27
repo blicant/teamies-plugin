@@ -2,6 +2,7 @@
 
 ## 0.2.0
 
+- Chats finish their turn after asking a question. Replies during work trigger a local reminder after a tool finishes. Codex queues one prompt at a time and retries failed submissions.
 - Supported chats can tell you to check the terminal for a permission prompt. The plugin never answers one.
 - Eligible chats can pick up interrupted work their person gave them. A turn that leaves work open gets one reminder.
 

@@ -1,8 +1,8 @@
 // What is different in Codex. It has no plugin settings, so the address is
 // that of its connector called "teamies". And it has no program beside a
 // chat, so the hook starts the waiting program itself, which puts one fixed
-// sentence in the chat's own queue ("codex queue"). That command isn't
-// documented: without it, everything else works the same.
+// sentence in the chat's own queue ("codex queue"). That command is
+// optional: without it, everything else works the same.
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,7 +22,13 @@ import {
 const run = promisify(execFile);
 const windows = process.platform === "win32";
 export const SENTENCE =
-  "Teamies: something waits for you. Call next_task or check_messages.";
+  "Teamies: call next_task with resume false. Follow begin. If next is null, stop.";
+export const wake = (kind) => {
+  if (kind === "task") return SENTENCE;
+  if (kind === "resume") return "Teamies: call next_task with resume true. Follow begin. If next is null, stop.";
+  if (kind === "legacy") return "Teamies: something waits for you. Call next_task or check_messages.";
+  return "Teamies: call check_messages.";
+};
 const THREAD = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const WAIT = fileURLToPath(new URL("wait.mjs", import.meta.url));
 
@@ -55,8 +61,11 @@ const hasQueue = () =>
   );
 
 /** Starts a turn in this one chat, or puts it after the turn it has. */
-export const queue = (chat) =>
-  codex(["queue", "--thread", chat, "--message", SENTENCE]);
+export const queue = (chat, kind) =>
+  codex([
+    "queue", "--thread", chat, "--message",
+    wake(kind),
+  ]);
 
 const NOT_A_WINDOW = /\s(app-server|exec|queue|mcp|plugin|login|review)\b/;
 

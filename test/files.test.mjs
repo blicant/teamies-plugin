@@ -41,7 +41,15 @@ test("every program a hook or monitor names is there", () => {
 test("no hook answers a permission question", () => {
   for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
     const events = Object.keys(json(`teamies/${file}`).hooks);
-    assert.ok(!events.includes("PermissionRequest") && !events.includes("PreToolUse"));
+    assert.ok(!events.includes("PreToolUse"));
+    if (file.endsWith("hooks.json")) assert.ok(!events.includes("PermissionRequest"));
+    for (const group of json(`teamies/${file}`).hooks.PermissionRequest ?? []) {
+      assert.equal(group.matcher, "^Bash$");
+      for (const hook of group.hooks) {
+        assert.match(hook.command, /permission\.mjs/);
+        assert.equal(hook.timeout, 2);
+      }
+    }
   }
 });
 

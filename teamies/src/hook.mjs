@@ -1,7 +1,10 @@
 // One hook program for Claude Code and Codex: `node hook.mjs <claude|codex>`,
-// with the app's event on standard input. It adds text to the chat only at
-// the start, and only until Teamies knows this computer's key. It never
-// blocks, approves or changes anything.
+// with the app's event on standard input. It offers the connection at
+// startup, then may remind the agent once before a turn ends. It never
+// grants permissions.
+import { pickup, discard } from "./delivery.mjs";
+import { clearPermission } from "./permission.mjs";
+import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
 import { end, flush, note, setTurn } from "./report.mjs";
 import {
@@ -73,7 +76,7 @@ async function connectAnswered(dir, chat, event) {
   keyRefused(dir, key.key, code === "ai_computers_full");
 }
 
-export async function handle(event, { app, dir, address, pid }) {
+export async function handle(event, { app, dir, address, pid, record }) {
   const id = event.session_id;
   if (typeof id !== "string" || !id || !dir) return null;
   const chat = chatOfApp(dir, pid, id);
@@ -99,24 +102,43 @@ export async function handle(event, { app, dir, address, pid }) {
     case "UserPromptSubmit":
       // Codex says this of a helper too, with the chat's own id.
       if (event.agent_id) return null;
+      await clearPermission(dir, chat).catch(() => {});
+      newTurn(dir, chat);
       setTurn(dir, chat, "busy");
+      if (app === "codex") pickup(dir, chat, event.prompt);
       // Codex may take up an old chat again without a new start.
       if (app === "codex" && readKey(dir)) await startWaiter(dir, chat, event);
       return null;
-    case "Stop":
+    case "Stop": {
+      if (event.agent_id) return null;
+      await clearPermission(dir, chat).catch(() => {});
+      const reminder = remindOnce(dir, chat, event);
+      if (reminder) return reminder;
+      setTurn(dir, chat, "idle");
+      return null;
+    }
     case "StopFailure":
     case "Interrupt":
       if (event.agent_id) return null;
+      await clearPermission(dir, chat).catch(() => {});
       setTurn(dir, chat, "idle");
       return null;
     case "PostToolUse":
     case "PostToolUseFailure": {
+      if (!event.agent_id && !record) await clearPermission(dir, chat).catch(() => {});
       if (String(event.tool_name).endsWith("connect_helper")) {
         await connectAnswered(dir, chat, event);
         return null;
       }
-      const work = toolResult(event.tool_response)?.work?.sessionId;
+      const result = toolResult(event.tool_response);
+      const work = result?.work?.sessionId;
       if (typeof work !== "string" || !/^[a-f0-9]{24}$/.test(work)) return null;
+      if (record) {
+        const tool = String(event.tool_name).split("__").at(-1);
+        const waiting = result.openQuestions || result.work.blocked || result.stopRequested;
+        recordWork(dir, chat, tool, work, waiting);
+        return null;
+      }
       note(dir, chat, { works: [work] });
       await flush(dir, chat);
       return null;
@@ -137,6 +159,7 @@ export async function handle(event, { app, dir, address, pid }) {
     case "SessionEnd":
       // These end a chat, not its window: what waits goes on.
       if (["clear", "resume"].includes(event.reason)) return null;
+      discard(dir, chat);
       endApp(dir, pid);
       await end(dir, chat);
       return null;
@@ -158,6 +181,7 @@ if (isMain(import.meta.url)) {
   try {
     const answer = await handle(await readInput(), {
       app,
+      record: argv[3] === "record",
       dir: claude ? env.CLAUDE_PLUGIN_DATA : env.PLUGIN_DATA,
       address: env.CLAUDE_PLUGIN_OPTION_ADDRESS,
       pid: claude ? env.CLAUDE_PID : undefined,

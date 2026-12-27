@@ -7,6 +7,8 @@
 //     the hook (codex.mjs). `window` is the number of its program.
 import fs from "node:fs";
 
+import { delivery, discard } from "./delivery.mjs";
+import { hasOpenWork } from "./unfinished.mjs";
 import { call, pauseMs } from "./api.mjs";
 import { queue, waiterOf } from "./codex.mjs";
 import {
@@ -30,11 +32,13 @@ import {
   startApp,
 } from "./state.mjs";
 
+export const LEGACY = "Teamies: a task waits for you. Call next_task and follow its begin.";
 const PROTOCOL = "teamies.agent.v1";
 // A chat that nobody has written in yet hasn't seen the names of its tools.
 const FIND = "If you don't see that tool, search your tools for it.";
 export const LINES = {
-  task: `Teamies: a task waits for you. Call next_task and follow its "begin". ${FIND}`,
+  resume: `Teamies: call next_task with resume true. Follow begin. If next is null, stop. ${FIND}`,
+  task: `Teamies: call next_task with resume false. Follow begin. If next is null, stop. ${FIND}`,
   message: `Teamies: a message from the person you work for waits. Call check_messages. ${FIND}`,
   answers: `Teamies: the person you work for answered your questions. Call check_messages. ${FIND}`,
 };
@@ -61,6 +65,9 @@ export const TIMES = {
   slow: 5 * MINUTE,
   /** Helpers that run for long are still there. */
   still: 45 * MINUTE,
+  /** A queued turn can wait while existing work is still active. Bound
+   * heartbeat renewals separately in case the host lost the Stop event. */
+  active: 120 * MINUTE,
   /** After this without the end of a turn, one was missed. */
   turn: 120 * MINUTE,
   /** A turn begins at most this long after a line was printed. */
@@ -84,6 +91,7 @@ export function startWaiting({
   /** Whether the chat still wants this program. */
   wanted = () => true,
   say,
+  codex = false,
   exit,
   times = TIMES,
   // Node before 22 has none: then it asks slowly.
@@ -96,6 +104,7 @@ export function startWaiting({
   let asking = false;
   let ended = false;
   let sending = false;
+  let recover = true;
   let retry = times.retryFrom;
   let badLines = 0;
   /** Until then this chat does without a line. */
@@ -113,10 +122,20 @@ export function startWaiting({
   const busy = () => {
     const now = Date.now();
     const turn = readTurn(dir, chat);
-    if (turn.busy) return now - turn.at < times.turn;
+    if (turn.busy && now - turn.at < times.turn) return true;
     // Told a moment ago, and that turn hasn't begun yet.
     return turn.at < toldAt && now - toldAt < times.begin;
   };
+
+  const pending = delivery({
+    dir, chat, codex, times,
+    canSend: () => !ended && using && !busy() && appRuns() && wanted() && readKey(dir)?.key === using,
+    say: (kind) => say(kind === "legacy" ? LEGACY : LINES[kind]),
+    onSend: () => {
+      toldAt = Date.now();
+      afterTurn = true;
+    },
+  });
 
   const later = (ms) => {
     clearTimeout(timer);
@@ -190,11 +209,11 @@ export function startWaiting({
     line.onerror = () => failed();
   }
 
-  /** One question to Teamies; never while the AI has a turn. */
+  /** Keep listening even mid-turn. Only delivery of a new turn waits. */
   async function ask() {
     if (ended) return;
     if (!appRuns() || !wanted()) return stop();
-    if (asking || busy()) {
+    if (asking) {
       missed = true;
       return;
     }
@@ -209,7 +228,12 @@ export function startWaiting({
       ? openedAt > 0 && now - openedAt >= times.renew
       : now >= noLineBefore;
     try {
-      const answer = await call(key, "waiting", { chat, pass });
+      let answer = await call(key, "waiting", { chat, pass, ...(recover ? { resume: true } : {}) });
+      // A server from before recovery accepts only the old request.
+      if (!ended && recover && answer.status === 400) {
+        recover = false;
+        answer = await call(key, "waiting", { chat, pass });
+      }
       if (ended) return;
       await heard(answer, key.key, pass);
     } catch {
@@ -217,13 +241,15 @@ export function startWaiting({
     } finally {
       asking = false;
     }
-    if (missed && !busy()) void ask();
+    if (missed) void ask();
   }
 
   async function heard({ status, body, retryAfter }, key, pass) {
+    if (!wanted() || !appRuns() || readKey(dir)?.key !== key) return;
     // Disconnected. The next chat makes a new key; this one stays silent
     // until then.
     if (status === 401) {
+      discard(dir, chat);
       dropKey(dir, key);
       using = null;
       return drop();
@@ -231,6 +257,7 @@ export function startWaiting({
     if (status === 429) return laterAgain(pauseMs(retryAfter));
     if (status >= 500) return laterAgain(retryAfter * 1000);
     if (status !== 200 || !body?.on) {
+      if (status === 200) discard(dir, chat);
       drop();
       return later(times.off);
     }
@@ -242,11 +269,10 @@ export function startWaiting({
     later(Math.min(...next));
     afterTurn = body.later === true;
     if (Object.hasOwn(LINES, body.waiting ?? "")) {
-      toldAt = Date.now();
-      // There may be more than this one thing.
+      pending.remember(!recover && body.waiting === "task" ? "legacy" : body.waiting);
       afterTurn = true;
-      await say(LINES[body.waiting]);
     }
+    await pending.send();
   }
 
   let lastTurn = readTurn(dir, chat).at;
@@ -266,9 +292,10 @@ export function startWaiting({
       retry = times.retryFrom;
       using = known;
     }
-    if (added || (over && (afterTurn || missed)) || (missed && !busy())) {
+    if (added || (over && (afterTurn || missed))) {
       void ask();
     }
+    if (!asking) void pending.send();
   }
 
   async function beat() {
@@ -288,7 +315,9 @@ export function startWaiting({
       if (now - stillAt > times.still) {
         stillAt = now;
         const key = readKey(dir);
-        if (key?.connected && helpersRunning(dir, chat) > 0) {
+        const turn = readTurn(dir, chat);
+        const working = turn.busy && now - turn.at < times.active && hasOpenWork(dir, chat);
+        if (key?.connected && (helpersRunning(dir, chat) > 0 || working)) {
           await tell(dir, key, { chat, still: true });
         }
       }
@@ -302,6 +331,7 @@ export function startWaiting({
   async function stop() {
     if (ended) return;
     ended = true;
+    pending.stop();
     clearInterval(heart);
     clearTimeout(timer);
     for (const watcher of watchers) watcher.close();
@@ -347,17 +377,23 @@ if (isMain(import.meta.url)) {
     // Another chat may have its window now.
     const wanted = () =>
       waiterOf(dir, chat) === process.pid && chatOfWindow(dir, pid) === chat;
-    const say = () => queue(chat);
+    const say = (line) => {
+      if (line === LINES.resume) return queue(chat, "resume");
+      if (line === LINES.task) return queue(chat, "task");
+      return queue(chat, line === LEGACY ? "legacy" : "message");
+    };
     // Codex says nothing when a turn fails, at a usage limit for example, and
     // its queue waits for the end of a turn by itself.
     const times = { ...TIMES, turn: 30 * MINUTE };
     // The file with this program's number is written right after its start.
     setTimeout(() => {
-      startWaiting({ dir, chat, appRuns, wanted, say, exit, times });
+      startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex });
     }, 1_000);
   } else {
     startApp(dir, pid, chat);
-    const say = (line) => void process.stdout.write(`${line}\n`);
+    const say = (line) => new Promise((resolve, reject) => {
+      process.stdout.write(`${line}\n`, (error) => error ? reject(error) : resolve());
+    });
     startWaiting({ dir, chat, appRuns, say, exit });
   }
 }

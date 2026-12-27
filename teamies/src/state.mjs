@@ -41,7 +41,7 @@ export function writeJson(file, value) {
 }
 
 /** The same, only if there is none yet. False: somebody else was first. */
-function writeNewJson(file, value) {
+export function writeNewJson(file, value) {
   const part = writePart(file, value);
   try {
     fs.linkSync(part, file);
@@ -49,8 +49,13 @@ function writeNewJson(file, value) {
   } catch (error) {
     if (error?.code === "EEXIST") return false;
     // A disk without links.
-    fs.copyFileSync(part, file);
-    return true;
+    try {
+      fs.copyFileSync(part, file, fs.constants.COPYFILE_EXCL);
+      return true;
+    } catch (fallback) {
+      if (fallback?.code === "EEXIST") return false;
+      throw fallback;
+    }
   } finally {
     fs.rmSync(part, { force: true });
   }

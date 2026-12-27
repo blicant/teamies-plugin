@@ -40,8 +40,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
               "claude"
             ],
-            "async": true,
-            "timeout": 30
+            "timeout": 5
           }
         ]
       }
@@ -139,6 +138,49 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*teamies.*__(start_work|set_blocked|log_update|finish_work)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
+              "claude",
+              "record"
+            ],
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
+      },
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/reminder.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -155,6 +197,20 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -168,6 +224,22 @@
               "claude"
             ],
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
           }
         ]
       }

@@ -40,4 +40,4 @@ node /path/to/teamies/src/usage.mjs --share-once claude_code /path/to/plugin-dat
 
 The paired agent reports only the app, observation time, supported five-hour and seven-day percentages used, known reset times and an explicit usage-limit signal when available. Your own **Work** section shows the latest reading. A percentage alone cannot establish that an agent stopped. Codex must explicitly report a rate limit before Teamies says an agent is waiting for it. Other accounts, balances, prices, model names, paths, prompts and credit details stay out of the report.
 
-Readings disappear after 15 minutes or when their window resets. There is no background polling. Turn the switch off to hide the reading and stop accepting reports. Enabling it again requires a new reading.
+Teamies displays readings for up to 15 minutes or until their window resets, whichever comes first. There is no background polling. Turn the switch off to hide the reading and stop accepting reports. Enabling it again requires a new reading.

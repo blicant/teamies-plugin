@@ -2,7 +2,7 @@
 
 Teamies is a work management app. With this plugin, Claude Code and Codex work on your Teamies tasks: the AI takes its next task, logs the steps that matter, asks you when it is stuck and tells you when it is done. In Claude Code it can also begin by itself: give it a task in Teamies while its chat is open and idle, and it starts, without costing any of your usage while it waits.
 
-**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change. So far it was tried on Linux only, not on macOS or Windows.
+**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change. It has been tried on Linux. Local checks on macOS used simulated sessions. Windows support remains untested.
 
 ## What it can do
 
@@ -14,7 +14,7 @@ Teamies is a work management app. With this plugin, Claude Code and Codex work o
 
 Everything important works through the connector and the skill alone. If the other parts are missing, write "Take my next task from Teamies" or "Work through my Teamies list".
 
-Beginning by itself in Codex uses its command `codex queue`, which OpenAI doesn't document. An update of Codex may end it. Everything else then goes on as before. The sentence it writes in your chat, "Teamies: something waits for you. Call next_task or check_messages.", looks as if you had typed it.
+Beginning by itself in Codex uses its command `codex queue`, which OpenAI doesn't document. An update of Codex may end it. Everything else then goes on as before. The fixed reminder it writes in your chat looks as if you had typed it. It identifies whether new work, interrupted work or a message waits.
 
 The plugin never answers a permission question for you and never changes your settings. If your app asks before it uses a Teamies tool, a chat that began by itself waits there for you.
 
@@ -36,10 +36,20 @@ The plugin never answers a permission question for you and never changes your se
 ## What it sees and sends
 
 - **The AI** reads and changes in Teamies only what you allowed when you signed in, and only what you can open yourself. What it reads there goes to the provider of your AI app, like everything else in the chat.
-- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. With it, it can do two things for this one agent: hear that a task, interrupted work, a message or an answer waits, never which one, and report what is in the next point. The AI passes on only a fingerprint of the key.
+- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. It can hear that a task, interrupted work, a message or an answer waits for this agent, without seeing its contents. The same key lets it report chat activity and, if you choose, a usage reading. The AI passes on only a fingerprint of the key.
 - **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
 - **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
 - **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
+
+## Optional subscription usage
+
+Only you can see the latest reading. With your own provider account, enable reports in Teamies and [send one reading](USAGE.md). The adapter is optional and never runs in the background.
+
+## Permission prompts
+
+Check your terminal when Teamies shows a permission notice. Only the terminal can approve or deny a request. A notice can be delayed or disappear after you have answered. It sends no command, arguments, prompt text or directory.
+
+The notice needs a connected waiting program and open Teamies work in that chat. Claude Code reports a delayed permission notification. Codex can report that a shell permission check began before its normal approval flow. Neither signal proves a command is still waiting. Other hosts, headless runs and helper chats may show no notice. Always check the app before continuing.
 
 ## After an interruption
 

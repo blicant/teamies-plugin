@@ -1,5 +1,5 @@
-// The two calls the plugin may make with its key. It says and hears nothing
-// else, and never prints or logs the key.
+// Waiting, chat and optional usage reports go to the paired origin.
+// Never print or log the key.
 export async function call({ origin, key }, name, body, timeout = 15_000) {
   const response = await fetch(`${origin}/api/v1/ai-helper/${name}`, {
     method: "POST",

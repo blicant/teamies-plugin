@@ -2,6 +2,7 @@
 // with the app's event on standard input. It offers the connection at
 // startup, then may remind the agent once before a turn ends. It never
 // grants permissions.
+import { clearPermission } from "./permission.mjs";
 import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
 import { end, flush, note, setTurn } from "./report.mjs";
@@ -107,6 +108,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       return null;
     case "Stop": {
       if (event.agent_id) return null;
+      await clearPermission(dir, chat).catch(() => {});
       const reminder = remindOnce(dir, chat, event);
       if (reminder) return reminder;
       setTurn(dir, chat, "idle");
@@ -115,6 +117,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
     case "StopFailure":
     case "Interrupt":
       if (event.agent_id) return null;
+      await clearPermission(dir, chat).catch(() => {});
       setTurn(dir, chat, "idle");
       return null;
     case "PostToolUse":

@@ -153,6 +153,20 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -169,6 +183,20 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -182,6 +210,22 @@
               "claude"
             ],
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
           }
         ]
       }

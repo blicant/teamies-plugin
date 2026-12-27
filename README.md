@@ -55,6 +55,10 @@ No dependencies and no build step.
 - `node --test "test/*.test.mjs"` runs the tests, `claude plugin validate teamies --profile directory --strict` checks the manifests.
 - `node scripts/pack-openai.mjs ADDRESS` packs the smaller plugin, connector and skill alone, for a directory that takes no hooks.
 
+### Versions
+
+Every change under `teamies/` needs the same new version in both `plugin.json` files and a newest-first entry in [CHANGELOG.md](CHANGELOG.md). Use a patch for fixes, a minor version for new features and a major version when people need to take action. Stay on 0.x until the public launch at 1.0.0. The owner merges changes, tags versions and publishes releases.
+
 ## License
 
 Apache 2.0, see LICENSE. The license gives no right to use the Teamies name or logo.

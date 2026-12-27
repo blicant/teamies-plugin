@@ -5,9 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { recordWork } from "../teamies/src/unfinished.mjs";
 import { note, setTurn } from "../teamies/src/report.mjs";
 import { keyConnected, keyFor, mayOffer, readKey } from "../teamies/src/state.mjs";
-import { LINES, TIMES, startWaiting } from "../teamies/src/wait.mjs";
+import { LEGACY, LINES, TIMES, startWaiting } from "../teamies/src/wait.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const CHAT = "11111111-aaaa-bbbb-cccc-222222222222";
@@ -63,8 +64,8 @@ test("holds a line and is silent while nothing waits", async () => {
   assert.deepEqual(
     teamies.asked().map(({ body }) => body),
     [
-      { chat: CHAT, pass: true },
-      { chat: CHAT, pass: false },
+      { chat: CHAT, pass: true, resume: true },
+      { chat: CHAT, pass: false, resume: true },
     ],
   );
   assert.deepEqual(lines, []);
@@ -348,4 +349,39 @@ test("asks slowly where there are no lines", async () => {
   start({ Socket: null, times: { ...FAST, slow: 50 } });
   await asked(3);
   assert.ok(teamies.asked().every(({ body }) => body.pass === false));
+});
+
+test("recovery uses only the fixed resume instruction", async () => {
+  connect();
+  teamies.answers = [{ waiting: "resume", title: "UNTRUSTED" }, { waiting: null }];
+  start();
+  await until(() => lines.length, "a recovery turn");
+  assert.deepEqual(lines, [LINES.resume]);
+  assert.match(lines[0], /next_task with resume true/);
+  assert.ok(!lines[0].includes("UNTRUSTED"));
+});
+
+test("an older server can still wake the new plugin", async () => {
+  connect();
+  teamies.answers = [{ status: 400 }, { waiting: "task" }, { waiting: null }];
+  start();
+  await until(() => lines.length, "a task");
+  assert.deepEqual(lines, [LEGACY]);
+  const [first, second] = teamies.asked();
+  assert.equal(first.body.resume, true);
+  assert.equal(second.body.resume, undefined);
+});
+
+
+test("active work outlasts queue deferral but a missed Stop expires", async () => {
+  connect();
+  setTurn(dir, CHAT, "busy");
+  recordWork(dir, CHAT, "start_work", "one");
+  start({ times: { ...FAST, turn: 20, still: 100, active: 420 } });
+  const reports = () => teamies.reports().filter(({ body }) => body.still);
+  await until(() => reports().length, "active work kept alive");
+  await sleep(500);
+  const count = reports().length;
+  await sleep(300);
+  assert.equal(reports().length, count);
 });

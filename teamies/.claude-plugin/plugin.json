@@ -1,7 +1,7 @@
 {
   "name": "teamies",
   "displayName": "Teamies",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and begins by itself when you give it something, while its chat is open and idle.",
   "author": {
     "name": "Teamies",

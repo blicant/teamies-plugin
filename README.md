@@ -36,10 +36,16 @@ The plugin never answers a permission question for you and never changes your se
 ## What it sees and sends
 
 - **The AI** reads and changes in Teamies only what you allowed when you signed in, and only what you can open yourself. What it reads there goes to the provider of your AI app, like everything else in the chat.
-- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. With it, it can do two things for this one agent: hear that a task, a message or an answer waits, never which one, and report what is in the next point. The AI passes on only a fingerprint of the key.
+- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. With it, it can do two things for this one agent: hear that a task, interrupted work, a message or an answer waits, never which one, and report what is in the next point. The AI passes on only a fingerprint of the key.
 - **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
-- **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after two Teamies tools. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
+- **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
 - **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
+
+## After an interruption
+
+If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. Teamies gives the earlier chat time to finish before another chat takes over. After two tries without a progress update, the agent leaves it for you. Work that is blocked or has a stop request stays put.
+
+When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
 
 ## If something doesn't work
 

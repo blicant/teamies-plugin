@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+- Eligible chats can pick up interrupted work their person gave them. A turn that leaves work open gets one reminder.
+
 ## 0.1.2
 
 - Agents now ask for decisions in Teamies, including follow-up questions on the task they just finished.

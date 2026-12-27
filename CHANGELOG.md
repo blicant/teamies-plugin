@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Claude Code can tell you privately when a task hits a rate limit. Turn this on in your agent’s settings.
+
 ## 0.2.0
 
 - Supported chats can tell you to check the terminal for a permission prompt. The plugin never answers one.

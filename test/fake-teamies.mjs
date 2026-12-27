@@ -44,7 +44,7 @@ export async function fakeTeamies() {
       const key = request.headers.authorization;
       fake.calls.push({ name, body, key, at: Date.now() });
       if (name === "chat") {
-        response.writeHead(fake.reported);
+        response.writeHead(fake.reported, fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {});
         return response.end();
       }
       const answer =

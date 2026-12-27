@@ -2,10 +2,11 @@
 // with the app's event on standard input. It offers the connection at
 // startup, then may remind the agent once before a turn ends. It never
 // grants permissions.
+import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
-import { end, flush, note, setTurn } from "./report.mjs";
+import { end, flush, note, setTurn, readTurn, helpersRunning } from "./report.mjs";
 import {
   chatOfApp,
   dropKey,
@@ -79,10 +80,17 @@ export async function handle(event, { app, dir, address, pid, record }) {
   const id = event.session_id;
   if (typeof id !== "string" || !id || !dir) return null;
   const chat = chatOfApp(dir, pid, id);
+  async function finishTurn(limited) {
+    const refresh = app === "claude" && readTurn(dir, chat).busy && !helpersRunning(dir, chat);
+    setTurn(dir, chat, "idle");
+    if (refresh) await endTurn(dir, chat, id, pid, limited).catch(() => {});
+    return null;
+  }
   switch (event.hook_event_name) {
     case "SessionStart": {
       // In the middle of a turn: nothing about the chat has changed.
       if (event.source === "compact") return null;
+      if (app === "claude" && !event.agent_id) newSession(dir, chat, id);
       setTurn(dir, chat, "idle");
       tidy(dir);
       const from = app === "codex" ? await codexAddress() : address;
@@ -112,15 +120,13 @@ export async function handle(event, { app, dir, address, pid, record }) {
       await clearPermission(dir, chat).catch(() => {});
       const reminder = remindOnce(dir, chat, event);
       if (reminder) return reminder;
-      setTurn(dir, chat, "idle");
-      return null;
+      return finishTurn(false);
     }
     case "StopFailure":
     case "Interrupt":
       if (event.agent_id) return null;
       await clearPermission(dir, chat).catch(() => {});
-      setTurn(dir, chat, "idle");
-      return null;
+      return finishTurn(event.hook_event_name === "StopFailure" && event.error === "rate_limit");
     case "PostToolUse":
     case "PostToolUseFailure": {
       if (!event.agent_id && !record) await clearPermission(dir, chat).catch(() => {});

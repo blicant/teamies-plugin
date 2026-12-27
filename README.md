@@ -41,6 +41,14 @@ The plugin never answers a permission question for you and never changes your se
 - **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
 - **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
 
+## Rate limit notices
+
+With Claude Code, turn on **Show rate limits** in your agent’s **Settings**. Only you see the notices. After a normal report from the chat, an open task can get a notice when Claude Code ends a turn with a rate limit. You can turn it off in Settings or Connected apps.
+
+A rate limit can be temporary. Claude Code gives its plugin no reset time or usage percentages at the end of a turn. Codex has no supported signal. Check your app for more details.
+
+The plugin checks the current setting before sending the signal. It sends no error text, account details or prompts. Notices last up to 15 minutes. The plugin never reads a transcript, starts a provider server or changes your app settings.
+
 ## Permission prompts
 
 Check your terminal when Teamies shows a permission notice. Only the terminal can approve or deny a request. The notice shows when the request was reported. It may have been answered already. Later activity can clear it, and it expires within an hour. It sends no command, arguments, prompt text or directory.

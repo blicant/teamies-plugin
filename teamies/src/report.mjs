@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { rememberSetting } from "./rate-limits.mjs";
 import { call, pauseMs } from "./api.mjs";
 import {
   chatDir,
@@ -124,6 +125,9 @@ export async function flush(dir, chat, together = TOGETHER_MS) {
 export async function tell(dir, key, report, timeout) {
   const answer = await call(key, "chat", report, timeout);
   if (answer.status === 401) dropKey(dir, key.key);
+  if (answer.status === 204 && !report.ended && !report.permission) {
+    rememberSetting(dir, report.chat, key, answer.rateLimits);
+  }
   return answer;
 }
 

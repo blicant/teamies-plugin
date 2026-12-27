@@ -157,17 +157,37 @@ async function sendSome(dir, chat, folder) {
   return true;
 }
 
+// A later start on the same task keeps the work ID. The entry identifies
+// this particular start, so a late close cannot release a newer window.
+export function rememberStart(dir, chat, work, entry) {
+  const key = readKey(dir);
+  if (!key?.connected || typeof entry !== "string" || !/^[a-f0-9]{24}$/.test(entry)) return;
+  const file = "start-" + shortHash(key.key) + "-" + shortHash(work);
+  writeJson(path.join(chatDir(dir, chat), file), { entry });
+}
+
 /** The chat has ended: its helpers go with it. */
 export async function end(dir, chat) {
   const folder = chatDir(dir, chat);
   const known = fs.existsSync(folder);
+  const key = readKey(dir);
+  const closedStarts = key?.connected
+    ? listFiles(folder, "start-" + shortHash(key.key) + "-")
+        .map((file) => readJson(path.join(folder, file))?.entry)
+        .filter((id) => typeof id === "string" && /^[a-f0-9]{24}$/.test(id))
+        .sort().slice(-20)
+    : [];
   try {
     fs.rmSync(folder, { recursive: true, force: true });
   } catch {
     // Windows keeps a folder that a program still watches; its files are gone.
   }
-  const key = readKey(dir);
   if (known && key?.connected) {
-    await tell(dir, key, { chat, ended: true }, 1_000);
+    const report = { chat, ended: true };
+    if (closedStarts.length) report.closedStarts = closedStarts;
+    const response = await tell(dir, key, report, 1_000);
+    if (closedStarts.length && response.status === 400) {
+      await tell(dir, key, { chat, ended: true }, 1_000);
+    }
   }
 }

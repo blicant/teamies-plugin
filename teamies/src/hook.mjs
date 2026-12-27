@@ -7,7 +7,7 @@ import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
-import { end, flush, note, setTurn, readTurn, helpersRunning } from "./report.mjs";
+import { rememberStart, end, flush, note, setTurn, readTurn, helpersRunning } from "./report.mjs";
 import {
   chatOfApp,
   dropKey,
@@ -145,6 +145,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
         recordWork(dir, chat, tool, work, waiting);
         return null;
       }
+      rememberStart(dir, chat, work, result.work.entryId);
       note(dir, chat, { works: [work] });
       await flush(dir, chat);
       return null;
@@ -164,7 +165,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       return null;
     case "SessionEnd":
       // These end a chat, not its window: what waits goes on.
-      if (["clear", "resume"].includes(event.reason)) return null;
+      if (event.agent_id || ["clear", "resume", "compact"].includes(event.reason)) return null;
       discard(dir, chat);
       endApp(dir, pid);
       await end(dir, chat);

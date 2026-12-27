@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- When a window closes, a new chat can pick up messages for work you gave it. If Teamies cannot confirm the window closed, the agent asks before taking over.
+
 - Claude Code can tell you privately when a task hits a rate limit. Turn this on in your agent’s settings.
 
 ## 0.2.0

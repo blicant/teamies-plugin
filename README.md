@@ -36,14 +36,10 @@ The plugin never answers a permission question for you and never changes your se
 ## What it sees and sends
 
 - **The AI** reads and changes in Teamies only what you allowed when you signed in, and only what you can open yourself. What it reads there goes to the provider of your AI app, like everything else in the chat.
-- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. It can hear that a task, interrupted work, a message or an answer waits for this agent, without seeing its contents. The same key lets it report chat activity and, if you choose, a usage reading. The AI passes on only a fingerprint of the key.
+- **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. It can hear that a task, interrupted work, a message or an answer waits for this agent, without seeing its contents. The same key lets it report chat activity. The AI passes on only a fingerprint of the key.
 - **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
 - **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
 - **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
-
-## Optional subscription usage
-
-Only you can see the latest reading. With your own provider account, enable reports in Teamies and [send one reading](USAGE.md). The adapter is optional and never runs in the background.
 
 ## Permission prompts
 

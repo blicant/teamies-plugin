@@ -2,7 +2,6 @@
 
 ## 0.2.0
 
-- Choose to share a fresh usage reading with your own agent page. No automatic configuration changes.
 - Supported chats can tell you to check the terminal for a permission prompt. The plugin never answers one.
 - Eligible chats can pick up interrupted work their person gave them. A turn that leaves work open gets one reminder.
 

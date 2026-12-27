@@ -43,6 +43,7 @@ for (const app of ["codex", "claude"]) {
     assert.equal(await signal(event, context), undefined);
     const { serial } = teamies.reports()[0].body.permission;
     assert.deepEqual(teamies.reports()[0].body, { chat, permission: { serial, open: true } });
+    t.mock.method(Date, "now", () => serial + 20 * 60_000);
     await signal({ ...event, hook_event_name: "PostToolUse" }, context);
     assert.deepEqual(teamies.reports()[1].body, { chat, permission: { serial, open: false } });
     teamies.reported = 400;

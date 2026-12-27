@@ -101,6 +101,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
     case "UserPromptSubmit":
       // Codex says this of a helper too, with the chat's own id.
       if (event.agent_id) return null;
+      await clearPermission(dir, chat).catch(() => {});
       newTurn(dir, chat);
       setTurn(dir, chat, "busy");
       // Codex may take up an old chat again without a new start.
@@ -122,6 +123,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       return null;
     case "PostToolUse":
     case "PostToolUseFailure": {
+      if (!event.agent_id && !record) await clearPermission(dir, chat).catch(() => {});
       if (String(event.tool_name).endsWith("connect_helper")) {
         await connectAnswered(dir, chat, event);
         return null;

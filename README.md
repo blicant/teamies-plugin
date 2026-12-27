@@ -47,7 +47,7 @@ Only you can see the latest reading. With your own provider account, enable repo
 
 ## Permission prompts
 
-Check your terminal when Teamies shows a permission notice. Only the terminal can approve or deny a request. A notice can be delayed or disappear after you have answered. It sends no command, arguments, prompt text or directory.
+Check your terminal when Teamies shows a permission notice. Only the terminal can approve or deny a request. The notice shows when the request was reported. It may have been answered already. Later activity can clear it, and it expires within an hour. It sends no command, arguments, prompt text or directory.
 
 The notice needs a connected waiting program and open Teamies work in that chat. Claude Code reports a delayed permission notification. Codex can report that a shell permission check began before its normal approval flow. Neither signal proves a command is still waiting. Other hosts, headless runs and helper chats may show no notice. Always check the app before continuing.
 

@@ -16,7 +16,7 @@ export async function clearPermission(dir, chat) {
   if (!serial) return;
   fs.rmSync(marker, { force: true });
   const key = readKey(dir);
-  if (!key?.connected || Date.now() - serial > 90_000) return;
+  if (!key?.connected || Date.now() - serial > 60 * 60_000 + 90_000) return;
   await call(key, "chat", { chat, permission: { serial, open: false } }, 800);
 }
 

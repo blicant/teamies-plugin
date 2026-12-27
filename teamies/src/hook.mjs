@@ -7,7 +7,7 @@ import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
-import { rememberStart, end, flush, note, setTurn, readTurn, helpersRunning } from "./report.mjs";
+import { rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatOfApp,
   dropKey,
@@ -120,7 +120,11 @@ export async function handle(event, { app, dir, address, pid, record }) {
     case "Stop": {
       if (event.agent_id) return null;
       await clearPermission(dir, chat).catch(() => {});
+      if (helpersRunning(dir, chat) || helperJustFinished(dir, chat)) return finishTurn(false);
       const reminder = remindOnce(dir, chat, event);
+      if (reminder && app === "claude") {
+        return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reminder.reason } };
+      }
       if (reminder) return reminder;
       return finishTurn(false);
     }

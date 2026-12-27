@@ -53,6 +53,13 @@ export function touch(dir, chat) {
 export const helpersRunning = (dir, chat) =>
   listFiles(chatDir(dir, chat), "h-").length;
 
+// A helper may finish just before its final work log reaches this window.
+export function helperJustFinished(dir, chat) {
+  const last = readJson(path.join(chatDir(dir, chat), "helper-finished"));
+  const elapsed = Date.now() - last?.at;
+  return elapsed >= 0 && elapsed < 5 * 60_000;
+}
+
 /** Notes one thing. `event`: { works } | { helper } | { done } | {}. */
 export function note(dir, chat, event) {
   const folder = chatDir(dir, chat);
@@ -62,6 +69,7 @@ export function note(dir, chat, event) {
     const file = path.join(folder, `h-${shortHash(done)}`);
     // Claude Code also ends helpers of its own that never began for us.
     if (!fs.existsSync(file)) return false;
+    writeJson(path.join(folder, "helper-finished"), { at: Date.now() });
     fs.rmSync(file, { force: true });
   }
   const time = String(Date.now()).padStart(15, "0");

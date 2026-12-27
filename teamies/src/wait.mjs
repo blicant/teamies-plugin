@@ -7,6 +7,7 @@
 //     the hook (codex.mjs). `window` is the number of its program.
 import fs from "node:fs";
 
+import { delivery, discard } from "./delivery.mjs";
 import { hasOpenWork } from "./unfinished.mjs";
 import { call, pauseMs } from "./api.mjs";
 import { queue, waiterOf } from "./codex.mjs";
@@ -90,6 +91,7 @@ export function startWaiting({
   /** Whether the chat still wants this program. */
   wanted = () => true,
   say,
+  codex = false,
   exit,
   times = TIMES,
   // Node before 22 has none: then it asks slowly.
@@ -120,10 +122,20 @@ export function startWaiting({
   const busy = () => {
     const now = Date.now();
     const turn = readTurn(dir, chat);
-    if (turn.busy) return now - turn.at < times.turn;
+    if (turn.busy && now - turn.at < times.turn) return true;
     // Told a moment ago, and that turn hasn't begun yet.
     return turn.at < toldAt && now - toldAt < times.begin;
   };
+
+  const pending = delivery({
+    dir, chat, codex, times,
+    canSend: () => !ended && using && !busy() && appRuns() && wanted() && readKey(dir)?.key === using,
+    say: (kind) => say(kind === "legacy" ? LEGACY : LINES[kind]),
+    onSend: () => {
+      toldAt = Date.now();
+      afterTurn = true;
+    },
+  });
 
   const later = (ms) => {
     clearTimeout(timer);
@@ -197,11 +209,11 @@ export function startWaiting({
     line.onerror = () => failed();
   }
 
-  /** One question to Teamies; never while the AI has a turn. */
+  /** Keep listening even mid-turn. Only delivery of a new turn waits. */
   async function ask() {
     if (ended) return;
     if (!appRuns() || !wanted()) return stop();
-    if (asking || busy()) {
+    if (asking) {
       missed = true;
       return;
     }
@@ -229,13 +241,15 @@ export function startWaiting({
     } finally {
       asking = false;
     }
-    if (missed && !busy()) void ask();
+    if (missed) void ask();
   }
 
   async function heard({ status, body, retryAfter }, key, pass) {
+    if (!wanted() || !appRuns() || readKey(dir)?.key !== key) return;
     // Disconnected. The next chat makes a new key; this one stays silent
     // until then.
     if (status === 401) {
+      discard(dir, chat);
       dropKey(dir, key);
       using = null;
       return drop();
@@ -243,6 +257,7 @@ export function startWaiting({
     if (status === 429) return laterAgain(pauseMs(retryAfter));
     if (status >= 500) return laterAgain(retryAfter * 1000);
     if (status !== 200 || !body?.on) {
+      if (status === 200) discard(dir, chat);
       drop();
       return later(times.off);
     }
@@ -254,11 +269,10 @@ export function startWaiting({
     later(Math.min(...next));
     afterTurn = body.later === true;
     if (Object.hasOwn(LINES, body.waiting ?? "")) {
-      toldAt = Date.now();
-      // There may be more than this one thing.
+      pending.remember(!recover && body.waiting === "task" ? "legacy" : body.waiting);
       afterTurn = true;
-      await say(!recover && body.waiting === "task" ? LEGACY : LINES[body.waiting]);
     }
+    await pending.send();
   }
 
   let lastTurn = readTurn(dir, chat).at;
@@ -278,9 +292,10 @@ export function startWaiting({
       retry = times.retryFrom;
       using = known;
     }
-    if (added || (over && (afterTurn || missed)) || (missed && !busy())) {
+    if (added || (over && (afterTurn || missed))) {
       void ask();
     }
+    if (!asking) void pending.send();
   }
 
   async function beat() {
@@ -316,6 +331,7 @@ export function startWaiting({
   async function stop() {
     if (ended) return;
     ended = true;
+    pending.stop();
     clearInterval(heart);
     clearTimeout(timer);
     for (const watcher of watchers) watcher.close();
@@ -371,11 +387,13 @@ if (isMain(import.meta.url)) {
     const times = { ...TIMES, turn: 30 * MINUTE };
     // The file with this program's number is written right after its start.
     setTimeout(() => {
-      startWaiting({ dir, chat, appRuns, wanted, say, exit, times });
+      startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex });
     }, 1_000);
   } else {
     startApp(dir, pid, chat);
-    const say = (line) => void process.stdout.write(`${line}\n`);
+    const say = (line) => new Promise((resolve, reject) => {
+      process.stdout.write(`${line}\n`, (error) => error ? reject(error) : resolve());
+    });
     startWaiting({ dir, chat, appRuns, say, exit });
   }
 }

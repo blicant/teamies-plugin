@@ -1,8 +1,8 @@
 // What is different in Codex. It has no plugin settings, so the address is
 // that of its connector called "teamies". And it has no program beside a
 // chat, so the hook starts the waiting program itself, which puts one fixed
-// sentence in the chat's own queue ("codex queue"). That command isn't
-// documented: without it, everything else works the same.
+// sentence in the chat's own queue ("codex queue"). That command is
+// optional: without it, everything else works the same.
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -23,7 +23,7 @@ const run = promisify(execFile);
 const windows = process.platform === "win32";
 export const SENTENCE =
   "Teamies: call next_task with resume false. Follow begin. If next is null, stop.";
-const wake = (kind) => {
+export const wake = (kind) => {
   if (kind === "task") return SENTENCE;
   if (kind === "resume") return "Teamies: call next_task with resume true. Follow begin. If next is null, stop.";
   if (kind === "legacy") return "Teamies: something waits for you. Call next_task or check_messages.";

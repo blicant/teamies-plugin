@@ -2,6 +2,7 @@
 // with the app's event on standard input. It offers the connection at
 // startup, then may remind the agent once before a turn ends. It never
 // grants permissions.
+import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
@@ -112,6 +113,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       await clearPermission(dir, chat).catch(() => {});
       newTurn(dir, chat);
       setTurn(dir, chat, "busy");
+      if (app === "codex") pickup(dir, chat, event.prompt);
       // Codex may take up an old chat again without a new start.
       if (app === "codex" && readKey(dir)) await startWaiter(dir, chat, event);
       return null;
@@ -163,6 +165,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
     case "SessionEnd":
       // These end a chat, not its window: what waits goes on.
       if (["clear", "resume"].includes(event.reason)) return null;
+      discard(dir, chat);
       endApp(dir, pid);
       await end(dir, chat);
       return null;

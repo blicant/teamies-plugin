@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { folderOf, selectWindow } from "../teamies/src/terminal.mjs";
+
+// BSD ps and lsof forms for two integrated terminals and a background
+// extension host. Both CLI windows have the same real working directory.
+const mac = [
+  " 60 1 ?? /Applications/Visual Studio Code.app/Contents/MacOS/Electron",
+  " 68 60 ?? /Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper",
+  " 70 68 ttys003 /bin/zsh",
+  " 71 70 ttys003 /opt/homebrew/bin/codex",
+  " 72 71 ttys003 /bin/sh",
+  " 80 68 s004 /bin/zsh",
+  " 81 80 s004 /Users/Test User/.local/bin/codex-aarch64-apple-darwin",
+  " 82 81 s004 /bin/sh",
+  " 90 68 ?? /Applications/Visual Studio Code.app/Contents/codex",
+].join("\n");
+
+test("macOS VS Code terminals match their own hook, including spaces and short ttys", async () => {
+  const folder = "/Users/Test User/Team notes";
+  const inspected = [];
+  const matches = async (pid) => await folderOf(pid, "darwin", async (command, args) => {
+    assert.equal(command, "lsof");
+    assert.deepEqual(args, ["-a", "-d", "cwd", "-p", String(pid), "-Fn"]);
+    inspected.push(pid);
+    return { stdout: `p${pid}\nfcwd\nn${folder}\n` };
+  }) === folder;
+  assert.equal(await selectWindow(mac, 72, matches, () => true, "resume"), 71);
+  assert.equal(await selectWindow(mac, 82, matches, () => true, "startup"), 81);
+  assert.deepEqual(inspected, [71, 81]);
+});
+
+test("a rejected ancestor cannot redirect a hook into its neighbour", async () => {
+  const matches = (pid) => pid === 81;
+  assert.equal(await selectWindow(mac, 72, matches, () => true, "startup"), null);
+  assert.equal(await selectWindow(mac, 70, matches, () => true, "startup"), null);
+});
+
+test("no guessing between two unclaimed windows or two already in use", async () => {
+  for (const available of [() => true, () => false]) {
+    assert.equal(await selectWindow(mac, 0, () => true, available, "startup"), null);
+  }
+  assert.equal(await selectWindow(mac, 0, () => true, (pid) => pid === 81, "resume"), null);
+  assert.equal(await selectWindow(mac, 0, () => true, (pid) => pid === 81, "startup"), 81);
+});

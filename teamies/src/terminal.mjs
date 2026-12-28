@@ -1,0 +1,78 @@
+// Match the hook to a terminal locally. No process list, arguments, terminal
+// name or project path goes into plugin data or a request to Teamies.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+import { chatOfWindow } from "./state.mjs";
+
+const run = promisify(execFile);
+const options = { cwd: os.homedir(), timeout: 600, maxBuffer: 2 ** 22 };
+const notInteractive = /\s(app-server|exec|queue|mcp|plugin|login|review)\b/;
+const terminal = (tty) => tty && !tty.startsWith("?") && tty !== "-";
+
+export async function folderOf(pid, platform = process.platform, command = run) {
+  try {
+    if (platform === "linux") return fs.readlinkSync(`/proc/${pid}/cwd`);
+    const args = ["-a", "-d", "cwd", "-p", String(pid), "-Fn"];
+    const { stdout } = await command("lsof", args, options);
+    return /^n(.+)$/m.exec(stdout)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// macOS comm can be a path with spaces. Keep it as the final column.
+// Avoid reading other programs' arguments, including the user's prompts.
+async function interactive(pid) {
+  const { stdout } = await run("ps", ["-ww", "-p", String(pid), "-o", "args="], options);
+  return !!stdout.trim() && !notInteractive.test(stdout);
+}
+
+export async function selectWindow(list, parent, matches, available, source) {
+  const rows = new Map();
+  for (const line of list.split("\n")) {
+    const [, id, ppid, tty, file] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/.exec(line) ?? [];
+    if (!id) continue;
+    const codex = /^codex(?:-tui|-(?:aarch64|x86_64)-[\w-]+)?$/.test(path.basename(file.trim()));
+    rows.set(Number(id), { pid: Number(id), parent: Number(ppid), tty, codex });
+  }
+  // A shell may sit between the hook and Codex. Prefer this direct link,
+  // even when two integrated VS Code terminals opened in the same folder.
+  const seen = new Set();
+  let tty;
+  for (let row = rows.get(parent); row && !seen.has(row.pid); row = rows.get(row.parent)) {
+    seen.add(row.pid);
+    if (!terminal(row.tty)) continue;
+    tty ??= row.tty;
+    if (row.tty !== tty) break;
+    if (row.codex) return await matches(row.pid) ? row.pid : null;
+  }
+  // A detached app server may leave no ancestry link. Only consider a
+  // single compatible terminal. A startup may use a uniquely free one.
+  const candidates = [...rows.values()].filter((row) =>
+    row.codex && terminal(row.tty) && (!tty || tty === row.tty));
+  const open = (await Promise.all(candidates.map(async ({ pid }) =>
+    await matches(pid) ? pid : null))).filter(Boolean);
+  if (open.length === 1) {
+    // An unrelated resume with no terminal evidence must not displace
+    // a chat just because its terminal happens to be the only visible one.
+    if (!tty && source === "resume" && !available(open[0])) return null;
+    return open[0];
+  }
+  const free = open.filter(available);
+  return source === "startup" && free.length === 1 ? free[0] : null;
+}
+
+export async function windowOf(dir, { cwd, source }, chat) {
+  const folder = fs.realpathSync(cwd);
+  const { stdout } = await run("ps", ["-axww", "-o", "pid=,ppid=,tty=,comm="], options);
+  return selectWindow(stdout, process.ppid,
+    async (pid) => (await folderOf(pid)) === folder && await interactive(pid),
+    (pid) => {
+      const owner = chatOfWindow(dir, pid);
+      return !owner || owner === chat;
+    }, source);
+}

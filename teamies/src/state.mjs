@@ -150,6 +150,15 @@ export function startApp(dir, pid, chat) {
 }
 export const chatOfWindow = (dir, pid) =>
   (pid && readJson(appFile(dir, pid))?.chat) || null;
+// Two startup hooks can see the same free terminal at the same time.
+// An explicit clear or resume may replace a chat in the same terminal.
+export function claimApp(dir, pid, chat, source) {
+  if (writeNewJson(appFile(dir, pid), { chat })) return true;
+  if (chatOfWindow(dir, pid) === chat) return true;
+  if (source !== "clear" && source !== "resume") return false;
+  startApp(dir, pid, chat);
+  return true;
+}
 export const chatOfApp = (dir, pid, chat) => chatOfWindow(dir, pid) ?? chat;
 export function endApp(dir, pid) {
   if (pid) fs.rmSync(appFile(dir, pid), { force: true });

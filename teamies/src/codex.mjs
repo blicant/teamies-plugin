@@ -4,7 +4,7 @@
 // sentence in the chat's own queue ("codex queue"). That command is
 // optional: without it, everything else works the same.
 import { execFile, spawn } from "node:child_process";
-import fs from "node:fs";
+import { windowOf } from "./terminal.mjs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,10 +12,9 @@ import { promisify } from "node:util";
 
 import {
   chatDir,
-  chatOfWindow,
   isAlive,
   readJson,
-  startApp,
+  claimApp,
   writeJson,
 } from "./state.mjs";
 
@@ -36,10 +35,10 @@ const WAIT = fileURLToPath(new URL("wait.mjs", import.meta.url));
 // argument here is a fixed word or an id that was checked. It never runs in
 // the project's folder: Windows would start a "codex" that lies there, and a
 // project's own settings could name another address.
-const codex = (args) =>
+const codex = (args, timeout = 5_000) =>
   run("codex", windows ? args.map((arg) => `"${arg}"`) : args, {
     cwd: os.homedir(),
-    timeout: 5_000,
+    timeout,
     shell: windows,
     windowsHide: true,
   });
@@ -55,7 +54,7 @@ export async function codexAddress() {
 }
 
 const hasQueue = () =>
-  codex(["queue", "--help"]).then(
+  codex(["queue", "--help"], 1_000).then(
     ({ stdout }) => stdout.includes("--thread") && stdout.includes("--message"),
     () => false,
   );
@@ -67,40 +66,6 @@ export const queue = (chat, kind) =>
     wake(kind),
   ]);
 
-const NOT_A_WINDOW = /\s(app-server|exec|queue|mcp|plugin|login|review)\b/;
-
-/** The folder a program runs in; null when it can't be seen. */
-async function folderOf(pid) {
-  try {
-    if (process.platform === "linux") return fs.readlinkSync(`/proc/${pid}/cwd`);
-    const args = ["-a", "-d", "cwd", "-p", String(pid), "-Fn"];
-    const { stdout } = await run("lsof", args, { timeout: 2_000 });
-    return /^n(.+)$/m.exec(stdout)?.[1] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The terminal window this chat is open in. Codex keeps a chat for half an
- * hour after its window was closed, and would work there unseen. So a chat is
- * woken only while its window is open, and never when that isn't certain.
- */
-async function windowOf(dir, { cwd, source }) {
-  const list = ["-eo", "pid=,tty=,comm=,args="];
-  const { stdout } = await run("ps", list, { timeout: 2_000, maxBuffer: 2 ** 24 });
-  const open = [];
-  for (const line of stdout.split("\n")) {
-    const [, pid, tty, rest] = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line) ?? [];
-    if (!pid || tty.startsWith("?") || NOT_A_WINDOW.test(rest)) continue;
-    if (!path.basename(rest.split(/\s/)[0]).startsWith("codex")) continue;
-    if ((await folderOf(pid)) === fs.realpathSync(cwd)) open.push(Number(pid));
-  }
-  if (open.length === 1) return open[0];
-  const free = open.filter((pid) => !chatOfWindow(dir, pid));
-  return source === "startup" && free.length === 1 ? free[0] : null;
-}
-
 const waiterFile = (dir, chat) => path.join(chatDir(dir, chat), "waiter.json");
 export const waiterOf = (dir, chat) => readJson(waiterFile(dir, chat))?.pid;
 
@@ -109,9 +74,9 @@ export async function startWaiter(dir, chat, event) {
   const running = waiterOf(dir, chat);
   if (running && isAlive(running)) return true;
   if (windows || !THREAD.test(chat) || !(await hasQueue())) return;
-  const window = await windowOf(dir, event).catch(() => null);
+  const window = await windowOf(dir, event, chat).catch(() => null);
   if (!window) return;
-  startApp(dir, window, chat);
+  if (!claimApp(dir, window, chat, event.source)) return;
   const child = spawn(process.execPath, [WAIT, dir, "codex", chat, String(window)], {
     cwd: dir,
     detached: true,

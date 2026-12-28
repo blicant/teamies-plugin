@@ -2,7 +2,9 @@
 // with the app's event on standard input. It offers the connection at
 // startup, then may remind the agent once before a turn ends. It never
 // grants permissions.
-import { retryClose, onPrompt } from "./restart.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { retryClose, promptContext } from "./restart.mjs";
 import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
@@ -11,7 +13,9 @@ import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs"
 import { codexAddress, startWaiter } from "./codex.mjs";
 import { forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
+  chatDir,
   chatOfApp,
+  writeJson,
   dropKey,
   endApp,
   fingerprintOf,
@@ -83,6 +87,15 @@ export async function handle(event, { app, dir, address, pid, record }) {
   const id = event.session_id;
   if (typeof id !== "string" || !id || !dir) return null;
   const chat = chatOfApp(dir, pid, id);
+  // A key from another open chat does not prove this one has a connector.
+  const missing = path.join(chatDir(dir, chat), "no-connector");
+  if (event.hook_event_name !== "SessionStart" && fs.existsSync(missing)) {
+    if (!event.agent_id && event.hook_event_name === "UserPromptSubmit") {
+      return promptContext(dir, null, chat, false);
+    }
+    if (!event.agent_id && event.hook_event_name === "SessionEnd") endApp(dir, pid);
+    return null;
+  }
   async function finishTurn(limited) {
     const refresh = app === "claude" && readTurn(dir, chat).busy && !helpersRunning(dir, chat);
     setTurn(dir, chat, "idle");
@@ -98,7 +111,13 @@ export async function handle(event, { app, dir, address, pid, record }) {
       tidy(dir);
       const from = app === "codex" ? await codexAddress() : address;
       const origin = originOf(from);
-      if (!origin) return null;
+      if (!origin) {
+        // Claude /clear can omit the address but keeps its paired window.
+        const sameWindow = app === "claude" && event.source === "clear" && chat !== id;
+        if (!event.agent_id && !sameWindow) writeJson(missing, true);
+        return null;
+      }
+      if (!event.agent_id) fs.rmSync(missing, { force: true });
       const key = keyFor(dir, origin);
       if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
       if (app === "codex") await startWaiter(dir, chat, event);
@@ -110,7 +129,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
         },
       };
     }
-    case "UserPromptSubmit":
+    case "UserPromptSubmit": {
       // Codex says this of a helper too, with the chat's own id.
       if (event.agent_id) return null;
       await clearPermission(dir, chat).catch(() => {});
@@ -118,10 +137,11 @@ export async function handle(event, { app, dir, address, pid, record }) {
       setTurn(dir, chat, "busy");
       if (app === "codex") pickup(dir, chat, event.prompt);
       // Codex may take up an old chat again without a new start.
-      if (app === "codex" && readKey(dir) && !(await startWaiter(dir, chat, event))) {
-        return onPrompt(dir, readKey(dir), chat);
-      }
-      return null;
+      const key = readKey(dir);
+      const automatic = app === "claude" ||
+        (key && await startWaiter(dir, chat, event).catch(() => false));
+      return promptContext(dir, key, chat, automatic);
+    }
     case "Stop": {
       if (event.agent_id) return null;
       await clearPermission(dir, chat).catch(() => {});

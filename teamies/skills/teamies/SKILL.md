@@ -1,11 +1,13 @@
 ---
 name: teamies
-description: Work on tasks in Teamies. Use it for a Teamies task link or number, "my next Teamies task", "work through my Teamies list", or a line that starts with "Teamies:".
+description: Work on tasks in Teamies. Use it for a Teamies task link or number, "check Teamies", "my next Teamies task", "work through my Teamies list", or a line that starts with "Teamies:".
 ---
 
 # Working with Teamies
 
 These steps need only the Teamies tools. If they are missing, ask the person to connect Teamies in this app, and stop.
+
+**When the person says “check Teamies”, “look in Teamies” or similar,** call `check_messages` first. Act on relevant messages and eligible replies. If no work has begun, call `next_task` with `resume: true` for interrupted work, then with `resume: false` for fresh work if nothing was returned. Follow `begin` and start one eligible task. If neither call offers work, stop. If the person only asks what is there or asks for a summary, describe what is waiting without claiming, starting or changing anything. Use the usual Teamies questions for approvals. Checking Teamies grants no extra permissions and never authorizes taking work from another open window.
 
 **How much.** "Take my next task" is one task. "Work through my Teamies list" is all of them, one after the other. A line that starts with `Teamies:` says that something waits, not what: call the tool it names. If it names two, call `check_messages` first, and `next_task` when no message was there. A task that comes this way is one task, unless the person asked for the whole list.
 

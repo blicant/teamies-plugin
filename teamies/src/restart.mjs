@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { call } from "./api.mjs";
 import { wake } from "./codex.mjs";
-import { listFiles, readJson, shortHash, writeJson } from "./state.mjs";
+import { chatDir, listFiles, readJson, shortHash, writeJson, writeNewJson } from "./state.mjs";
 
 const prefix = (key) => "closing-" + shortHash(key.key) + "-";
 const marker = (dir, key) => path.join(dir, "restart-" + shortHash(key.key));
@@ -58,4 +58,22 @@ export async function onPrompt(dir, key, chat) {
   if (response.body?.on && ["message", "answers", "resume", "task"].includes(kind)) {
     return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: wake(kind) } };
   }
+}
+
+// Only the first main prompt gets the availability note. An atomic marker
+// keeps simultaneous hooks from repeating it. Store no prompt or response.
+export async function promptContext(dir, key, chat, automatic) {
+  const first = writeNewJson(path.join(chatDir(dir, chat), "first-prompt"), true);
+  if (automatic && key?.connected) return null;
+  const restart = !automatic && key?.connected
+    ? await onPrompt(dir, key, chat).catch(() => null) : null;
+  if (!first) return restart || null;
+  const note = "Tell the person once, exactly: This chat can't start Teamies tasks by itself. Write “check Teamies” to begin.";
+  const context = restart?.hookSpecificOutput?.additionalContext;
+  return {
+    hookSpecificOutput: {
+      hookEventName: "UserPromptSubmit",
+      additionalContext: context ? context + "\n" + note : note,
+    },
+  };
 }

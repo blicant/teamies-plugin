@@ -46,12 +46,14 @@ export async function retryClose(dir, key, chat) {
 
 // Hosts without a background queue can use the next prompt. Ask once only
 // after this computer closed work. Only a fixed response kind reaches the AI.
-export async function onPrompt(dir, key, chat) {
+export async function onPrompt(dir, key, chat, deadline = Infinity) {
   if (!key?.connected) return;
   const file = marker(dir, key);
   const pending = readJson(file);
   if (!pending || Date.now() - pending.at >= day) return;
-  const response = await call(key, "waiting", { chat, resume: true }, 1_500);
+  const remaining = Math.min(1_500, Math.floor(deadline - performance.now()));
+  if (remaining < 250) return;
+  const response = await call(key, "waiting", { chat, resume: true }, remaining);
   if (response.status !== 200) return;
   fs.rmSync(file, { force: true });
   const kind = response.body?.waiting;
@@ -60,13 +62,16 @@ export async function onPrompt(dir, key, chat) {
   }
 }
 
-// Only the first main prompt gets the availability note. An atomic marker
+// Only the first conclusive main prompt gets the availability note. An atomic marker
 // keeps simultaneous hooks from repeating it. Store no prompt or response.
-export async function promptContext(dir, key, chat, automatic) {
+export async function promptContext(dir, key, chat, automatic, deadline) {
+  // Unknown leaves both the first-prompt note and restart receipt intact.
+  // A later prompt will retry without a speculative waiting request.
+  if (automatic === undefined) return null;
   const first = writeNewJson(path.join(chatDir(dir, chat), "first-prompt"), true);
   if (automatic && key?.connected) return null;
   const restart = !automatic && key?.connected
-    ? await onPrompt(dir, key, chat).catch(() => null) : null;
+    ? await onPrompt(dir, key, chat, deadline).catch(() => null) : null;
   if (!first) return restart || null;
   const note = "Tell the person once, exactly: This chat can't start Teamies tasks by itself. Write “check Teamies” to begin.";
   const context = restart?.hookSpecificOutput?.additionalContext;

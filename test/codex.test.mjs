@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { closeReceipt } from "../teamies/src/restart.mjs";
 import { SENTENCE, waiterOf } from "../teamies/src/codex.mjs";
 import { chatOfWindow, fingerprintOf, isAlive, keyConnected, readKey } from "../teamies/src/state.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
@@ -267,7 +268,10 @@ test("a missing connector cannot borrow the previous chat's connected key", { sk
   keyConnected(data, readKey(data).key);
   standIn({ queue: true });
   openWindow();
-  fs.writeFileSync(path.join(dir, "codex"), '#!/bin/sh\n[ "$1" = mcp ] && exit 2\necho "--thread --message"\n');
+  fs.writeFileSync(path.join(dir, "codex"), `#!/bin/sh
+[ "$1" = mcp ] && { echo "Error: No MCP server named 'teamies' found." >&2; exit 1; }
+echo "--thread --message"
+`);
   const other = CHAT.replace(/.$/, "b");
   await hook("SessionStart", { source: "startup" }, other);
   const { out } = await hook("UserPromptSubmit", { prompt: "hello" }, other);
@@ -304,4 +308,89 @@ test("BSD ps keeps a long fnm path intact and inspects only the native child", {
     "-ax -ww -o pid=,ppid=,tty=,comm=",
     `-ww -p ${native.pid} -o args=`,
   ]);
+});
+
+test("a slow queue check still starts a waiter at startup", { skip }, async () => {
+  standIn({ queue: true });
+  openWindow();
+  const command = path.join(dir, "codex");
+  fs.writeFileSync(command, fs.readFileSync(command, "utf8").replace(
+    '[ "$2" = --help ]', 'sleep 1.3\n[ "$2" = --help ]',
+  ));
+  await hook("SessionStart", { source: "startup" });
+  assert.ok(waiterOf(data, CHAT));
+});
+
+test("a queue timeout preserves both the restart and notice for the next conclusive prompt", { skip }, async () => {
+  standIn({ queue: false });
+  openWindow();
+  await hook("SessionStart", { source: "startup" });
+  keyConnected(data, readKey(data).key);
+  closeReceipt(data, readKey(data), "old-chat", ["d".repeat(24)]);
+  fs.writeFileSync(path.join(dir, "codex"), "#!/bin/sh\nexec sleep 10\n");
+  const start = performance.now();
+  const pending = await hook("UserPromptSubmit");
+  assert.ok(performance.now() - start < 5_000);
+  assert.equal(pending.out, "");
+  assert.equal(teamies.asked().length, 0);
+  assert.equal(waiterOf(data, CHAT), undefined);
+  standIn({ queue: false });
+  teamies.answers = [{ waiting: "resume" }];
+  const retry = await hook("UserPromptSubmit");
+  assert.ok(retry.out.includes(hint));
+  assert.match(retry.out, /resume true/);
+  assert.equal(teamies.asked().length, 1);
+  assert.equal((await hook("UserPromptSubmit")).out, "");
+});
+
+test("a timed out candidate prevents a guess and a later prompt can start the correct waiter", { skip }, async () => {
+  standIn({ queue: false });
+  const left = openWindow();
+  const right = openWindow();
+  await hook("SessionStart", { source: "startup" });
+  keyConnected(data, readKey(data).key);
+  standIn({ queue: true });
+  const ps = path.join(dir, "ps");
+  const script = fs.readFileSync(ps, "utf8");
+  fs.writeFileSync(ps, script.replace("#!/bin/sh", `#!/bin/sh\n[ "$3" = ${right.pid} ] && exec sleep 8`));
+  assert.equal((await hook("UserPromptSubmit")).out, "");
+  assert.equal(waiterOf(data, CHAT), undefined);
+  assert.equal(chatOfWindow(data, left.pid), null);
+  fs.writeFileSync(ps, script + `\necho "${process.pid} ${right.pid} pts/2 /bin/sh"\n`);
+  assert.equal((await hook("UserPromptSubmit")).out, "");
+  assert.equal(chatOfWindow(data, right.pid), CHAT);
+  assert.ok(waiterOf(data, CHAT));
+});
+
+test("a slow definitive no leaves only the remaining hook time for the network", { skip }, async () => {
+  standIn({ queue: false });
+  openWindow();
+  await hook("SessionStart", { source: "startup" });
+  keyConnected(data, readKey(data).key);
+  closeReceipt(data, readKey(data), "earlier", ["c".repeat(24)]);
+  fs.writeFileSync(path.join(dir, "codex"), "#!/bin/sh\nsleep 3.1\nexit 2\n");
+  teamies.stallWaiting = true;
+  const start = performance.now();
+  const { out } = await hook("UserPromptSubmit");
+  assert.ok(performance.now() - start < 5_000);
+  assert.equal(teamies.asked().length, 1);
+  assert.ok(out.includes(hint));
+  teamies.stallWaiting = false;
+  teamies.answers = [{ waiting: "resume" }];
+  standIn({ queue: false });
+  const retry = await hook("UserPromptSubmit");
+  assert.match(retry.out, /resume true/);
+  assert.ok(!retry.out.includes(hint));
+});
+
+test("an interrupted connector probe can recover on the next prompt", { skip }, async () => {
+  standIn({ queue: true });
+  openWindow();
+  fs.writeFileSync(path.join(dir, "codex"), "#!/bin/sh\nexit 1\n");
+  await hook("SessionStart", { source: "startup" });
+  assert.equal((await hook("UserPromptSubmit")).out, "");
+  assert.equal(readKey(data), null);
+  standIn({ queue: true });
+  assert.match((await hook("UserPromptSubmit")).out, /connect_helper/);
+  assert.ok(waiterOf(data, CHAT));
 });

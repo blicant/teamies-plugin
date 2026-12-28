@@ -14,7 +14,7 @@ Teamies is a work management app. With this plugin, Claude Code and Codex work o
 
 Write **check Teamies** to read messages and begin one eligible task. Ask **What’s waiting in Teamies?** for a summary only. The agent asks for any task approvals in Teamies. You still decide whether to allow commands in your app.
 
-When the plugin’s hooks are enabled, the first prompt can show “This chat can't start Teamies tasks by itself. Write ‘check Teamies’ to begin.” This happens if the computer is disconnected, Codex has no queue or the plugin cannot identify the terminal. In VS Code, use an integrated terminal for the Codex CLI. If two windows share a folder and the plugin cannot tell which one to use, start manually in the intended chat.
+When the plugin’s hooks are enabled, a prompt can show “This chat can't start Teamies tasks by itself. Write ‘check Teamies’ to begin.” This happens if the computer is disconnected, Codex has no queue or the plugin cannot identify the terminal. The notice appears once per chat. If the check times out, the plugin stays quiet and tries again on the next prompt. In VS Code, use an integrated terminal for the Codex CLI. If two windows share a folder and the plugin cannot tell which one to use, start manually in the intended chat.
 
 Beginning by itself in Codex uses `codex queue` when available. Everything else then goes on as before. The fixed reminder it writes in your chat looks as if you had typed it. It identifies whether new work, interrupted work or a message waits.
 

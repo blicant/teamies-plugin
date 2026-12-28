@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { test } from "node:test";
 import { folderOf, selectWindow } from "../teamies/src/terminal.mjs";
 
@@ -60,6 +62,26 @@ test("a launcher also named codex and its binary count as one terminal", async (
     "101 100 ttys002 /Users/Example Person/Application Support/vendor/bin/codex",
   ].join("\n");
   assert.equal(await selectWindow(list, 0, () => true, () => true, "startup"), 101);
+  assert.equal(await selectWindow(list, 101, () => true, () => true, "startup"), 101);
   // A noninteractive child (for example app-server) leaves the TUI intact.
   assert.equal(await selectWindow(list, 0, (pid) => pid === 100, () => true, "startup"), 100);
+});
+
+test("slow lsof has two seconds to identify a macOS folder", async () => {
+  const command = (name, args, options) => {
+    assert.equal(name, "lsof");
+    assert.equal(options.timeout, 2_000);
+    return promisify(execFile)(process.execPath, [
+      "-e", 'setTimeout(() => console.log("n/Users/Example Person/project"), 850)',
+    ], options);
+  };
+  assert.equal(await folderOf(71, "darwin", command), "/Users/Example Person/project");
+});
+
+test("an inconclusive lookup never promotes another live window", async () => {
+  const matches = (pid) => folderOf(pid, "darwin", async () => {
+    if (pid === 81) throw new Error("lsof timeout");
+    return { stdout: "n/example" };
+  });
+  await assert.rejects(selectWindow(mac, 0, matches, () => true, "startup"), /lsof timeout/);
 });

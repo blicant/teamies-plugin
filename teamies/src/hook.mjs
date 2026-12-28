@@ -14,6 +14,7 @@ import { codexAddress, startWaiter } from "./codex.mjs";
 import { forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatDir,
+  readJson,
   chatOfApp,
   writeJson,
   dropKey,
@@ -87,14 +88,27 @@ export async function handle(event, { app, dir, address, pid, record }) {
   const id = event.session_id;
   if (typeof id !== "string" || !id || !dir) return null;
   const chat = chatOfApp(dir, pid, id);
+  // Leave time for hook startup and output in the host's five seconds.
+  // Connector retry, cleanup, all probes and fallback share this deadline.
+  const prompt = event.hook_event_name === "UserPromptSubmit";
+  const deadline = performance.now() + 4_100;
+  const signal = prompt ? AbortSignal.timeout(4_100) : undefined;
+  let recovered;
   // A key from another open chat does not prove this one has a connector.
   const missing = path.join(chatDir(dir, chat), "no-connector");
   if (event.hook_event_name !== "SessionStart" && fs.existsSync(missing)) {
-    if (!event.agent_id && event.hook_event_name === "UserPromptSubmit") {
-      return promptContext(dir, null, chat, false);
+    if (event.agent_id || !prompt) {
+      if (!event.agent_id && event.hook_event_name === "SessionEnd") endApp(dir, pid);
+      return null;
     }
-    if (!event.agent_id && event.hook_event_name === "SessionEnd") endApp(dir, pid);
-    return null;
+    if (app !== "codex" || readJson(missing) !== "retry") return promptContext(dir, null, chat, false);
+    const from = await codexAddress(signal);
+    if (from === undefined || signal.aborted) return null;
+    const origin = originOf(from);
+    if (!origin) return promptContext(dir, null, chat, false);
+    recovered = keyFor(dir, origin);
+    fs.rmSync(missing, { force: true });
+    if (deadline - performance.now() > 2_300) await retryClose(dir, recovered, chat).catch(() => {});
   }
   async function finishTurn(limited) {
     const refresh = app === "claude" && readTurn(dir, chat).busy && !helpersRunning(dir, chat);
@@ -109,18 +123,19 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (app === "claude" && !event.agent_id) newSession(dir, chat, id);
       setTurn(dir, chat, "idle");
       tidy(dir);
-      const from = app === "codex" ? await codexAddress() : address;
+      const startup = AbortSignal.timeout(13_000);
+      const from = app === "codex" ? await codexAddress(startup) : address;
       const origin = originOf(from);
       if (!origin) {
         // Claude /clear can omit the address but keeps its paired window.
         const sameWindow = app === "claude" && event.source === "clear" && chat !== id;
-        if (!event.agent_id && !sameWindow) writeJson(missing, true);
+        if (!event.agent_id && !sameWindow) writeJson(missing, app === "codex" && from === undefined ? "retry" : true);
         return null;
       }
       if (!event.agent_id) fs.rmSync(missing, { force: true });
       const key = keyFor(dir, origin);
       if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
-      if (app === "codex") await startWaiter(dir, chat, event);
+      if (app === "codex") await startWaiter(dir, chat, event, startup);
       if (!mayOffer(key)) return null;
       return {
         hookSpecificOutput: {
@@ -132,15 +147,24 @@ export async function handle(event, { app, dir, address, pid, record }) {
     case "UserPromptSubmit": {
       // Codex says this of a helper too, with the chat's own id.
       if (event.agent_id) return null;
-      await clearPermission(dir, chat).catch(() => {});
+      if (signal.aborted) return null;
+      const clearing = clearPermission(dir, chat, deadline).catch(() => {});
       newTurn(dir, chat);
       setTurn(dir, chat, "busy");
       if (app === "codex") pickup(dir, chat, event.prompt);
       // Codex may take up an old chat again without a new start.
       const key = readKey(dir);
       const automatic = app === "claude" ||
-        (key && await startWaiter(dir, chat, event).catch(() => false));
-      return promptContext(dir, key, chat, automatic);
+        (!!key && await startWaiter(dir, chat, event, signal).catch(() => undefined));
+      await clearing;
+      if (signal.aborted) return null;
+      const context = await promptContext(dir, key, chat, automatic, deadline);
+      if (!recovered || !mayOffer(recovered)) return context;
+      const note = context?.hookSpecificOutput?.additionalContext;
+      return { hookSpecificOutput: {
+        hookEventName: "UserPromptSubmit",
+        additionalContext: [startNote(recovered), note].filter(Boolean).join("\n"),
+      } };
     }
     case "Stop": {
       if (event.agent_id) return null;

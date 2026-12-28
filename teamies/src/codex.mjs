@@ -35,28 +35,34 @@ const WAIT = fileURLToPath(new URL("wait.mjs", import.meta.url));
 // argument here is a fixed word or an id that was checked. It never runs in
 // the project's folder: Windows would start a "codex" that lies there, and a
 // project's own settings could name another address.
-const codex = (args, timeout = 5_000) =>
+const codex = (args, signal) =>
   run("codex", windows ? args.map((arg) => `"${arg}"`) : args, {
     cwd: os.homedir(),
-    timeout,
+    timeout: 5_000,
+    signal,
     shell: windows,
     windowsHide: true,
   });
 
-export async function codexAddress() {
+// An absent CLI or unsupported subcommand is conclusive. A timeout,
+// interrupted command or malformed answer is not.
+const unsupported = (error) => error.code === "ENOENT" || error.code === 2;
+
+export async function codexAddress(signal) {
   if (process.env.TEAMIES_ADDRESS) return process.env.TEAMIES_ADDRESS;
   try {
-    const { stdout } = await codex(["mcp", "get", "teamies", "--json"]);
-    return JSON.parse(stdout)?.transport?.url;
-  } catch {
-    return undefined;
+    const { stdout } = await codex(["mcp", "get", "teamies", "--json"], signal);
+    return JSON.parse(stdout)?.transport?.url ?? null;
+  } catch (error) {
+    const absent = error.code === 1 && /No MCP server named ['"]teamies['"] found/.test(error.stderr);
+    return unsupported(error) || absent ? null : undefined;
   }
 }
 
-const hasQueue = () =>
-  codex(["queue", "--help"], 1_000).then(
-    ({ stdout }) => stdout.includes("--thread") && stdout.includes("--message"),
-    () => false,
+const hasQueue = (signal) =>
+  codex(["queue", "--help"], signal).then(
+    ({ stdout }) => stdout.trim() ? stdout.includes("--thread") && stdout.includes("--message") : undefined,
+    (error) => unsupported(error) ? false : undefined,
   );
 
 /** Starts a turn in this one chat, or puts it after the turn it has. */
@@ -70,13 +76,18 @@ const waiterFile = (dir, chat) => path.join(chatDir(dir, chat), "waiter.json");
 export const waiterOf = (dir, chat) => readJson(waiterFile(dir, chat))?.pid;
 
 /** One waiting program for this chat, if this Codex can be woken at all. */
-export async function startWaiter(dir, chat, event) {
+export async function startWaiter(dir, chat, event, signal) {
   const running = waiterOf(dir, chat);
   if (running && isAlive(running)) return true;
-  if (windows || !THREAD.test(chat) || !(await hasQueue())) return;
-  const window = await windowOf(dir, event, chat).catch(() => null);
-  if (!window) return;
-  if (!claimApp(dir, window, chat, event.source)) return;
+  if (windows || !THREAD.test(chat)) return false;
+  const [supported, window] = await Promise.all([
+    hasQueue(signal),
+    windowOf(dir, event, chat, signal).catch(() => undefined),
+  ]);
+  if (signal?.aborted) return;
+  if (supported === false) return false;
+  if (supported === undefined || window === undefined) return;
+  if (!window || !claimApp(dir, window, chat, event.source)) return false;
   const child = spawn(process.execPath, [WAIT, dir, "codex", chat, String(window)], {
     cwd: dir,
     detached: true,
@@ -85,5 +96,5 @@ export async function startWaiter(dir, chat, event) {
   child.on("error", () => {});
   if (child.pid) writeJson(waiterFile(dir, chat), { pid: child.pid });
   child.unref();
-  return Boolean(child.pid);
+  return child.pid ? true : undefined;
 }

@@ -9,28 +9,29 @@ import { promisify } from "node:util";
 import { chatOfWindow } from "./state.mjs";
 
 const run = promisify(execFile);
-const options = { cwd: os.homedir(), timeout: 600, maxBuffer: 2 ** 22 };
+const options = { cwd: os.homedir(), timeout: 2_000, maxBuffer: 2 ** 22 };
 const notInteractive = /\s(app-server|exec|queue|mcp|plugin|login|review)\b/;
 const terminal = (tty) => tty && !tty.startsWith("?") && tty !== "-";
 
-export async function folderOf(pid, platform = process.platform, command = run) {
-  try {
-    if (platform === "linux") return fs.readlinkSync(`/proc/${pid}/cwd`);
-    const args = ["-a", "-d", "cwd", "-p", String(pid), "-Fn"];
-    const { stdout } = await command("lsof", args, options);
-    return /^n(.+)$/m.exec(stdout)?.[1] ?? null;
-  } catch {
-    return null;
-  }
+// Never turn a failed lookup into "not in this folder". Losing a single
+// candidate could make a different open chat look uniquely eligible.
+export async function folderOf(pid, platform = process.platform, command = run, signal) {
+  if (platform === "linux") return fs.readlinkSync(`/proc/${pid}/cwd`);
+  const args = ["-a", "-d", "cwd", "-p", String(pid), "-Fn"];
+  const { stdout } = await command("lsof", args, { ...options, signal });
+  const folder = /^n(.+)$/m.exec(stdout)?.[1];
+  if (!folder) throw new Error("Incomplete terminal directory");
+  return folder;
 }
 
 // macOS comm can be a path with spaces. Keep it as the final column.
 // Avoid reading other programs' arguments, including the user's prompts.
-async function interactive(pid, executable) {
-  const { stdout } = await run("ps", ["-ww", "-p", String(pid), "-o", "args="], options);
+async function interactive(pid, executable, signal) {
+  const { stdout } = await run("ps", ["-ww", "-p", String(pid), "-o", "args="], { ...options, signal });
   const command = stdout.trim();
   const args = command.startsWith(executable) ? command.slice(executable.length) : command;
-  return !!command && !notInteractive.test(args);
+  if (!command) throw new Error("Incomplete terminal command");
+  return !notInteractive.test(args);
 }
 
 export async function selectWindow(list, parent, matches, available, source) {
@@ -76,13 +77,17 @@ export async function selectWindow(list, parent, matches, available, source) {
   return source === "startup" && free.length === 1 ? free[0] : null;
 }
 
-export async function windowOf(dir, { cwd, source }, chat) {
+export async function windowOf(dir, { cwd, source }, chat, signal) {
   const folder = fs.realpathSync(cwd);
   // macOS truncates a middle comm field even with -ww. Keep comm last
   // and request arguments separately by PID, also in the last column.
-  const { stdout } = await run("ps", ["-ax", "-ww", "-o", "pid=,ppid=,tty=,comm="], options);
+  const { stdout } = await run("ps", ["-ax", "-ww", "-o", "pid=,ppid=,tty=,comm="], { ...options, signal });
+  if (!stdout.trim()) return undefined;
   return selectWindow(stdout, process.ppid,
-    async (pid, executable) => (await folderOf(pid)) === folder && await interactive(pid, executable),
+    async (pid, executable) => {
+      const location = await folderOf(pid, process.platform, run, signal);
+      return location === folder && await interactive(pid, executable, signal);
+    },
     (pid) => {
       const owner = chatOfWindow(dir, pid);
       return !owner || owner === chat;

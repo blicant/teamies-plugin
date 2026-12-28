@@ -36,8 +36,14 @@ for (const app of ["claude", "codex"]) {
     const answers = await Promise.all([send("Stop"), send("Stop")]);
     assert.equal(answers.filter(Boolean).length, 1);
     const answer = answers.find(Boolean);
-    assert.equal(answer.decision, "block");
-    assert.ok(!answer.reason.includes(id));
+    if (app === "claude") {
+      assert.equal(answer.decision, undefined);
+      assert.equal(answer.hookSpecificOutput.hookEventName, "Stop");
+      assert.match(answer.hookSpecificOutput.additionalContext, /unfinished Teamies work/);
+    } else {
+      assert.equal(answer.decision, "block");
+    }
+    assert.ok(!JSON.stringify(answer).includes(id));
     assert.ok(!fs.readdirSync(chatDir(dir, chat)).join().includes(id));
     await send("UserPromptSubmit");
     assert.equal(await send("Stop", { stop_hook_active: true }), null);
@@ -61,3 +67,23 @@ test("no reminder for failed, interrupted or blocked work, even with a partial r
   await send("UserPromptSubmit");
   assert.equal((await send("Stop")).decision, "block");
 });
+
+for (const app of ["claude", "codex"]) {
+  test(app + " pauses unfinished work reminders until five minutes after the last helper", async (t) => {
+    const { dir, chat, send, work } = fixture(t, app);
+    await send("UserPromptSubmit");
+    await work("start_work", "c".repeat(24));
+    const helper = { agent_id: "helper", agent_type: "worker" };
+    await send("SubagentStart", helper);
+    assert.equal(await send("Stop"), null);
+    await send("SubagentStop", helper);
+    assert.equal(await send("Stop"), null);
+    const last = path.join(chatDir(dir, chat), "helper-finished");
+    fs.writeFileSync(last, JSON.stringify({ at: Date.now() - 5 * 60_000 }));
+    assert.ok(await send("Stop"));
+    assert.equal(await send("Stop"), null);
+    await work("finish_work", "c".repeat(24));
+    await send("UserPromptSubmit");
+    assert.equal(await send("Stop"), null);
+  });
+}

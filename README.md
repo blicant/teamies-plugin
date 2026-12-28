@@ -37,7 +37,7 @@ The plugin never answers a permission question for you and never changes your se
 
 - **The AI** reads and changes in Teamies only what you allowed when you signed in, and only what you can open yourself. What it reads there goes to the provider of your AI app, like everything else in the chat.
 - **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. It can hear that a task, interrupted work, a message or an answer waits for this agent, without seeing its contents. The same key lets it report chat activity. The AI passes on only a fingerprint of the key.
-- **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. Never what you, the AI or a helper wrote, and no file or folder name.
+- **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. On closing the window it sends the latest start entry IDs for up to 20 tasks, so a late close cannot release work a different window has taken. Never what you, the AI or a helper wrote, and no file or folder name.
 - **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
 - **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
 
@@ -46,6 +46,14 @@ The plugin never answers a permission question for you and never changes your se
 After asking a question, the agent ends its turn so a reply can start the next one. During other work, the waiting program keeps listening. A local hook after each tool can tell the agent to check its messages. It ignores tool arguments and results, contacts no service and supplies only a fixed reminder. Several replies before one check share a reminder.
 
 Codex queues one prompt at a time and the plugin retries failed submissions with backoff. A queued prompt can only start after the current turn. During a long turn, the next completed tool gives the agent a chance to check sooner. While a tool or model call is still running, the computer is asleep or the network is down, delivery can take longer than a minute. A command timeout cannot tell the plugin whether the app accepted a prompt.
+
+## Rate limit notices
+
+With Claude Code, turn on **Show rate limits** in your agent’s **Settings**. Only you see the notices. After a normal report from the chat, an open task can get a notice when Claude Code ends a turn with a rate limit. You can turn it off in Settings or Connected apps.
+
+A rate limit can be temporary. Claude Code gives its plugin no reset time or usage percentages at the end of a turn. Codex has no supported signal. Check your app for more details.
+
+The plugin checks the current setting before sending the signal. It sends no error text, account details or prompts. You can get one notice every ten minutes. Each one lasts up to 15 minutes. The plugin never reads a transcript, starts a provider server or changes your app settings.
 
 ## Permission prompts
 
@@ -57,7 +65,7 @@ The notice needs a connected waiting program and open Teamies work in that chat.
 
 If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. Teamies gives the earlier chat time to finish before another chat takes over. After two tries without a progress update, the agent leaves it for you. Work that is blocked or has a stop request stays put.
 
-When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
+When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. The reminder pauses while a helper runs and for five minutes after it finishes. Claude Code receives the reminder as a normal instruction. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
 
 ## If something doesn't work
 

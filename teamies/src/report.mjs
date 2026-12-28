@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { rememberSetting } from "./rate-limits.mjs";
 import { call, pauseMs } from "./api.mjs";
 import {
   chatDir,
@@ -52,6 +53,13 @@ export function touch(dir, chat) {
 export const helpersRunning = (dir, chat) =>
   listFiles(chatDir(dir, chat), "h-").length;
 
+// A helper may finish just before its final work log reaches this window.
+export function helperJustFinished(dir, chat) {
+  const last = readJson(path.join(chatDir(dir, chat), "helper-finished"));
+  const elapsed = Date.now() - last?.at;
+  return elapsed >= 0 && elapsed < 5 * 60_000;
+}
+
 /** Notes one thing. `event`: { works } | { helper } | { done } | {}. */
 export function note(dir, chat, event) {
   const folder = chatDir(dir, chat);
@@ -61,6 +69,7 @@ export function note(dir, chat, event) {
     const file = path.join(folder, `h-${shortHash(done)}`);
     // Claude Code also ends helpers of its own that never began for us.
     if (!fs.existsSync(file)) return false;
+    writeJson(path.join(folder, "helper-finished"), { at: Date.now() });
     fs.rmSync(file, { force: true });
   }
   const time = String(Date.now()).padStart(15, "0");
@@ -124,6 +133,9 @@ export async function flush(dir, chat, together = TOGETHER_MS) {
 export async function tell(dir, key, report, timeout) {
   const answer = await call(key, "chat", report, timeout);
   if (answer.status === 401) dropKey(dir, key.key);
+  if (answer.status === 204 && !report.ended && !report.permission) {
+    rememberSetting(dir, report.chat, key, answer.rateLimits);
+  }
   return answer;
 }
 
@@ -153,17 +165,37 @@ async function sendSome(dir, chat, folder) {
   return true;
 }
 
+// A later start on the same task keeps the work ID. The entry identifies
+// this particular start, so a late close cannot release a newer window.
+export function rememberStart(dir, chat, work, entry) {
+  const key = readKey(dir);
+  if (!key?.connected || typeof entry !== "string" || !/^[a-f0-9]{24}$/.test(entry)) return;
+  const file = "start-" + shortHash(key.key) + "-" + shortHash(work);
+  writeJson(path.join(chatDir(dir, chat), file), { entry });
+}
+
 /** The chat has ended: its helpers go with it. */
 export async function end(dir, chat) {
   const folder = chatDir(dir, chat);
   const known = fs.existsSync(folder);
+  const key = readKey(dir);
+  const closedStarts = key?.connected
+    ? listFiles(folder, "start-" + shortHash(key.key) + "-")
+        .map((file) => readJson(path.join(folder, file))?.entry)
+        .filter((id) => typeof id === "string" && /^[a-f0-9]{24}$/.test(id))
+        .sort().slice(-20)
+    : [];
   try {
     fs.rmSync(folder, { recursive: true, force: true });
   } catch {
     // Windows keeps a folder that a program still watches; its files are gone.
   }
-  const key = readKey(dir);
   if (known && key?.connected) {
-    await tell(dir, key, { chat, ended: true }, 1_000);
+    const report = { chat, ended: true };
+    if (closedStarts.length) report.closedStarts = closedStarts;
+    const response = await tell(dir, key, report, 1_000);
+    if (closedStarts.length && response.status === 400) {
+      await tell(dir, key, { chat, ended: true }, 1_000);
+    }
   }
 }

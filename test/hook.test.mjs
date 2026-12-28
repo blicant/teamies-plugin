@@ -34,13 +34,14 @@ afterEach(async () => {
 });
 
 /** Runs the hook as the app does. */
-function hook(event, { address = `${teamies.origin}/mcp`, env = {} } = {}) {
+function hook(event, { app = "claude", address = `${teamies.origin}/mcp`, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [HOOK, "claude"], {
+    const child = spawn(process.execPath, [HOOK, app], {
       env: {
         ...process.env,
         CLAUDE_PID: "",
         CLAUDE_PLUGIN_DATA: dir,
+        PLUGIN_DATA: dir,
         CLAUDE_PLUGIN_OPTION_ADDRESS: address,
         ...env,
       },
@@ -301,3 +302,26 @@ test("never fails a chat: odd input, no Teamies, no folder", async () => {
   }
   teamies = await fakeTeamies();
 });
+
+for (const app of ["claude", "codex"]) {
+  test(app + " only reports the latest start when the window closes", async () => {
+    await connected();
+    const sessionId = "a".repeat(24);
+    for (const entryId of ["b".repeat(24), "c".repeat(24)]) {
+      await hook({
+        hook_event_name: "PostToolUse",
+        tool_name: "mcp__teamies__start_work",
+        tool_response: answered({ work: { sessionId, entryId } }),
+      }, { app });
+    }
+    for (const reason of ["clear", "resume", "compact"]) {
+      await hook({ hook_event_name: "SessionEnd", reason }, { app });
+    }
+    await hook({ hook_event_name: "SessionEnd", agent_id: "helper" }, { app });
+    assert.ok(teamies.reports().every(({ body }) => !body.ended && !body.closedStarts));
+    await hook({ hook_event_name: "SessionEnd", reason: "other" }, { app });
+    assert.deepEqual(teamies.reports().at(-1).body, {
+      chat: CHAT, ended: true, closedStarts: ["c".repeat(24)],
+    });
+  });
+}

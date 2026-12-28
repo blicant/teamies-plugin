@@ -1,4 +1,4 @@
-// The two calls the plugin may make with its key. It says and hears nothing
+// The calls the plugin may make with its key. It says and hears nothing
 // else, and never prints or logs the key.
 export async function call({ origin, key }, name, body, timeout = 15_000) {
   const response = await fetch(`${origin}/api/v1/ai-helper/${name}`, {
@@ -20,6 +20,8 @@ export async function call({ origin, key }, name, body, timeout = 15_000) {
     // Not an answer of Teamies': the status says enough.
   }
   return {
+    ...(name === "chat" && response.headers.get("x-teamies-rate-limits")
+      ? { rateLimits: response.headers.get("x-teamies-rate-limits") } : {}),
     status: response.status,
     body: json,
     retryAfter: Number(response.headers.get("retry-after")) || 0,

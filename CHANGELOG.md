@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- A message alert in Claude Code no longer assumes the sender is your person.
+- The lead replies to a worker only when the worker needs an answer, a correction or a next step.
+
 ## 0.3.3
 
 - Claude Code and Codex get a reminder to search for the plugin connection tool on the first prompts, even when the tool loads late.

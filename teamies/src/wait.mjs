@@ -40,7 +40,7 @@ const FIND = "If you don't see that tool, search your tools for it.";
 export const LINES = {
   resume: `Teamies: call next_task with resume true. Follow begin. If next is null, stop. ${FIND}`,
   task: `Teamies: call next_task with resume false. Follow begin. If next is null, stop. ${FIND}`,
-  message: `Teamies: a message from the person you work for waits. Call check_messages. ${FIND}`,
+  message: `Teamies: call check_messages. Follow each message’s handling instructions. ${FIND}`,
   answers: `Teamies: the person you work for answered your questions. Call check_messages. ${FIND}`,
 };
 

@@ -106,6 +106,8 @@ test("a busy chat finishes first", async () => {
   setTurn(dir, CHAT, "idle");
   await until(() => lines.length, "a line of text");
   assert.deepEqual(lines, [LINES.message]);
+  assert.match(lines[0], /check_messages/);
+  assert.doesNotMatch(lines[0], /from the person/i);
 });
 
 test("a cut line comes back and asks what was missed", async () => {

@@ -2,13 +2,14 @@
 // with the app's event on standard input. It offers the connection at
 // startup, then may remind the agent once before a turn ends. It never
 // grants permissions.
+import { retryClose, onPrompt } from "./restart.mjs";
 import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { takeTitle } from "./helper-title.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
-import { rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
+import { forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatOfApp,
   dropKey,
@@ -99,6 +100,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       const origin = originOf(from);
       if (!origin) return null;
       const key = keyFor(dir, origin);
+      if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
       if (app === "codex") await startWaiter(dir, chat, event);
       if (!mayOffer(key)) return null;
       return {
@@ -116,7 +118,9 @@ export async function handle(event, { app, dir, address, pid, record }) {
       setTurn(dir, chat, "busy");
       if (app === "codex") pickup(dir, chat, event.prompt);
       // Codex may take up an old chat again without a new start.
-      if (app === "codex" && readKey(dir)) await startWaiter(dir, chat, event);
+      if (app === "codex" && readKey(dir) && !(await startWaiter(dir, chat, event))) {
+        return onPrompt(dir, readKey(dir), chat);
+      }
       return null;
     case "Stop": {
       if (event.agent_id) return null;
@@ -154,11 +158,12 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (record) {
         const waiting = result.openQuestions || result.work.blocked || result.stopRequested;
         recordWork(dir, chat, tool, work, waiting, event.tool_input?.taskId);
-        return null;
+        if (tool === "finish_work") forgetStart(dir, chat, work);
+        if (tool !== "start_work") return null;
       }
       rememberStart(dir, chat, work, result.work.entryId);
       note(dir, chat, { works: [work] });
-      await flush(dir, chat);
+      await flush(dir, chat, 0);
       return null;
     }
     case "SubagentStart": {

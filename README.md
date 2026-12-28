@@ -64,7 +64,11 @@ The notice needs a connected waiting program and open Teamies work in that chat.
 
 ## After an interruption
 
-If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. Teamies gives the earlier chat time to finish before another chat takes over. After two tries without a progress update, the agent leaves it for you. Work that is blocked or has a stop request stays put.
+If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. When you close the window normally, the next window can continue immediately, one task at a time, newest first. In a host without automatic turns, send a greeting. If a question is open, the agent tells you where to answer it. Work with a stop request stays put.
+
+Some versions of Codex disconnect on exit without sending a close event. On Linux and macOS the plugin can use an existing Python 3 installation to watch for a successful exit from an idle terminal. This optional check needs operating system support for the exit status. A crash, an active turn or an unknown exit status keeps the usual delay.
+
+The plugin temporarily keeps a close report in its data folder so it can retry on startup. It contains only the chat ID and up to twenty start IDs. If Teamies cannot confirm the close, it allows the earlier chat time to finish. Two automatic attempts without progress leave the task for you. A confirmed normal restart uses no attempt.
 
 When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. The reminder pauses while a helper runs and for five minutes after it finishes. Claude Code receives the reminder as a normal instruction and skips it while its Stop event reports a background shell task. Codex displays a blocked stop when the plugin asks it to continue. This is the documented continuation signal. The reminder starts with the open task number when known, or the number of open tasks. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
 

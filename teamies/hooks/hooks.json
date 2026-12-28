@@ -111,21 +111,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "mcp__.*teamies.*__start_work",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
-              "claude"
-            ],
-            "async": true,
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "mcp__.*teamies.*__connect_helper",
         "hooks": [
           {

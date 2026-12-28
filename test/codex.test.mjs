@@ -132,3 +132,59 @@ test("without that command nothing waits, and nothing fails", { skip }, async ()
   assert.ok(out.includes("connect_helper"));
   assert.equal(waiterOf(data, CHAT), undefined);
 });
+
+test("without a queue a greeting can pick up a normal restart once", { skip }, async () => {
+  standIn({ queue: false });
+  openWindow();
+  await hook("SessionStart", { source: "startup" });
+  keyConnected(data, readKey(data).key);
+  const greeting = { prompt: "hello" };
+  await hook("UserPromptSubmit", greeting);
+  assert.equal(teamies.calls.length, 0);
+  await hook("PostToolUse", {
+    tool_name: "mcp__teamies__start_work",
+    tool_response: { work: { sessionId: "a".repeat(24), entryId: "c".repeat(24) } },
+  });
+  await hook("SessionEnd", { reason: "other" });
+  teamies.answers = [{ waiting: "resume", text: "private" }];
+  const next = CHAT.replace(/.$/, "e");
+  await hook("SessionStart", { source: "startup" }, next);
+  const { out } = await hook("UserPromptSubmit", greeting, next);
+  assert.match(out, /next_task with resume true/);
+  assert.doesNotMatch(out, /private/);
+  assert.equal((await hook("UserPromptSubmit", greeting, next)).out, "");
+  assert.equal(teamies.asked().length, 1);
+});
+
+for (const [name, code, busy] of [["rapid", 0, false], ["clean", 0, false], ["crash", 1, false], ["busy", 0, true]]) {
+  test("Codex terminal exit without SessionEnd: " + name, { skip: skip || process.platform !== "linux" }, async (t) => {
+    standIn({ queue: true });
+    const terminal = spawn(process.execPath, ["-e", "process.stdin.resume(); process.stdin.on('end', () => process.exit(" + code + "))"], {
+      cwd: dir, stdio: ["pipe", "ignore", "ignore"],
+    });
+    windows.push(terminal);
+    fs.writeFileSync(path.join(dir, "ps"), "#!/bin/sh\necho '" + terminal.pid + " pts/1 codex codex'\n", { mode: 0o755 });
+    await hook("SessionStart", { source: "startup" });
+    keyConnected(data, readKey(data).key);
+    if (name === "rapid") await new Promise((done) => setTimeout(done, 250));
+    else await until(() => teamies.lines.size, "the line");
+    const entryId = "f".repeat(24);
+    await hook("PostToolUse", {
+      tool_name: "mcp__teamies__start_work",
+      tool_response: { work: { sessionId: "d".repeat(24), entryId } },
+    });
+    if (busy) await hook("UserPromptSubmit", { prompt: "hello" });
+    terminal.stdin.end();
+    // Some test systems lack the optional native watcher. A server signal
+    // exercises the normal process-loss fallback there.
+    await until(() => !isAlive(terminal.pid), "terminal exit");
+    await new Promise((done) => setTimeout(done, 300));
+    if (!teamies.reports().at(-1)?.body.ended) {
+      teamies.look();
+      await until(() => teamies.reports().at(-1)?.body.ended, "fallback close");
+      if (name === "clean" || name === "rapid") return t.skip("no native exit information");
+    }
+    const closed = teamies.reports().at(-1).body.closedStarts;
+    assert.deepEqual(closed, !code && !busy ? [entryId] : undefined);
+  });
+}

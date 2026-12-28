@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- After a normal close, eligible work and unread replies can follow you into your next window. The agent checks the work log first and tells you where to answer open questions.
+- A failed close report is retried on startup. A crash keeps the usual recovery delay.
+
 ## 0.3.1
 
 - Helpers can show a short launch title beside their kind. Ambiguous or sensitive labels are omitted.

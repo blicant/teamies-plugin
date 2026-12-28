@@ -107,7 +107,7 @@ export const waiterOf = (dir, chat) => readJson(waiterFile(dir, chat))?.pid;
 /** One waiting program for this chat, if this Codex can be woken at all. */
 export async function startWaiter(dir, chat, event) {
   const running = waiterOf(dir, chat);
-  if (running && isAlive(running)) return;
+  if (running && isAlive(running)) return true;
   if (windows || !THREAD.test(chat) || !(await hasQueue())) return;
   const window = await windowOf(dir, event).catch(() => null);
   if (!window) return;
@@ -120,4 +120,5 @@ export async function startWaiter(dir, chat, event) {
   child.on("error", () => {});
   if (child.pid) writeJson(waiterFile(dir, chat), { pid: child.pid });
   child.unref();
+  return Boolean(child.pid);
 }

@@ -6,6 +6,7 @@
 //   Codex: `node wait.mjs <data folder> codex <chat> <window>`, started by
 //     the hook (codex.mjs). `window` is the number of its program.
 import fs from "node:fs";
+import { watchWindow } from "./window-exit.mjs";
 
 import { delivery, discard } from "./delivery.mjs";
 import { hasOpenWork } from "./unfinished.mjs";
@@ -328,7 +329,7 @@ export function startWaiting({
     }
   }
 
-  async function stop() {
+  async function stop(clean = false) {
     if (ended) return;
     ended = true;
     pending.stop();
@@ -337,7 +338,10 @@ export function startWaiting({
     for (const watcher of watchers) watcher.close();
     drop();
     // After a crash nobody else says that the chat is over.
-    if (!appRuns()) await end(dir, chat).catch(() => {});
+    if (clean || !appRuns()) {
+      const normal = clean && wanted() && !readTurn(dir, chat).busy && !helpersRunning(dir, chat);
+      await end(dir, chat, normal).catch(() => {});
+    }
     exit?.();
   }
 
@@ -385,9 +389,17 @@ if (isMain(import.meta.url)) {
     // Codex says nothing when a turn fails, at a usage limit for example, and
     // its queue waits for the end of a turn by itself.
     const times = { ...TIMES, turn: 30 * MINUTE };
+    let waiter;
+    watchWindow(pid, (clean) => {
+      if (!wanted()) return;
+      if (waiter) return void waiter.stop(clean);
+      clearTimeout(start);
+      const normal = clean && !readTurn(dir, chat).busy && !helpersRunning(dir, chat);
+      void end(dir, chat, normal).finally(exit);
+    });
     // The file with this program's number is written right after its start.
-    setTimeout(() => {
-      startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex });
+    const start = setTimeout(() => {
+      waiter = startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex });
     }, 1_000);
   } else {
     startApp(dir, pid, chat);

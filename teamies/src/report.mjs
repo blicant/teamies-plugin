@@ -10,6 +10,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { rememberSetting } from "./rate-limits.mjs";
+import { closeReceipt } from "./restart.mjs";
 import { call, pauseMs } from "./api.mjs";
 import {
   chatDir,
@@ -167,35 +168,39 @@ async function sendSome(dir, chat, folder) {
 
 // A later start on the same task keeps the work ID. The entry identifies
 // this particular start, so a late close cannot release a newer window.
+const startFile = (dir, chat, key, work) =>
+  path.join(chatDir(dir, chat), "start-" + shortHash(key.key) + "-" + shortHash(work));
+
+export function forgetStart(dir, chat, work) {
+  const key = readKey(dir);
+  if (key?.connected) fs.rmSync(startFile(dir, chat, key, work), { force: true });
+}
+
 export function rememberStart(dir, chat, work, entry) {
   const key = readKey(dir);
   if (!key?.connected || typeof entry !== "string" || !/^[a-f0-9]{24}$/.test(entry)) return;
-  const file = "start-" + shortHash(key.key) + "-" + shortHash(work);
-  writeJson(path.join(chatDir(dir, chat), file), { entry });
+  writeJson(startFile(dir, chat, key, work), { entry });
 }
 
 /** The chat has ended: its helpers go with it. */
-export async function end(dir, chat) {
+export async function end(dir, chat, normal = true) {
   const folder = chatDir(dir, chat);
   const known = fs.existsSync(folder);
   const key = readKey(dir);
-  const closedStarts = key?.connected
+  const closedStarts = normal && key?.connected
     ? listFiles(folder, "start-" + shortHash(key.key) + "-")
         .map((file) => readJson(path.join(folder, file))?.entry)
         .filter((id) => typeof id === "string" && /^[a-f0-9]{24}$/.test(id))
         .sort().slice(-20)
     : [];
+  const send = known && normal && key?.connected && closeReceipt(dir, key, chat, closedStarts);
   try {
     fs.rmSync(folder, { recursive: true, force: true });
   } catch {
     // Windows keeps a folder that a program still watches; its files are gone.
   }
   if (known && key?.connected) {
-    const report = { chat, ended: true };
-    if (closedStarts.length) report.closedStarts = closedStarts;
-    const response = await tell(dir, key, report, 1_000);
-    if (closedStarts.length && response.status === 400) {
-      await tell(dir, key, { chat, ended: true }, 1_000);
-    }
+    if (!send) return tell(dir, key, { chat, ended: true }, 1_000);
+    if (await send() === 401) dropKey(dir, key.key);
   }
 }

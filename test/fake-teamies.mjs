@@ -47,6 +47,7 @@ export async function fakeTeamies() {
         response.writeHead(fake.reported, fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {});
         return response.end();
       }
+      if (fake.stallWaiting && name === "waiting") return;
       const answer =
         fake.answers.length > 1 ? fake.answers.shift() : fake.answers[0];
       const { status = 200, ...rest } = answer;

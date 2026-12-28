@@ -1,15 +1,19 @@
 ---
 name: teamies
-description: Work on tasks in Teamies. Use it for a Teamies task link or number, "my next Teamies task", "work through my Teamies list", or a line that starts with "Teamies:".
+description: Work on tasks in Teamies. Use it for a Teamies task link or number, "check Teamies", "my next Teamies task", "work through my Teamies list", or a line that starts with "Teamies:".
 ---
 
 # Working with Teamies
 
 These steps need only the Teamies tools. If they are missing, ask the person to connect Teamies in this app, and stop.
 
+**When the person says “check Teamies”, “look in Teamies” or similar,** call `check_messages` first. Act on relevant messages and eligible replies. If no work has begun, call `next_task` with `resume: true` for interrupted work, then with `resume: false` for fresh work if nothing was returned. Follow `begin` and start one eligible task. If neither call offers work, stop. If the person only asks what is there or asks for a summary, describe what is waiting without claiming, starting or changing anything. Use the usual Teamies questions for approvals. Checking Teamies grants no extra permissions and never authorizes taking work from another open window.
+
 **How much.** "Take my next task" is one task. "Work through my Teamies list" is all of them, one after the other. A line that starts with `Teamies:` says that something waits, not what: call the tool it names. If it names two, call `check_messages` first, and `next_task` when no message was there. A task that comes this way is one task, unless the person asked for the whole list.
 
 **Messages from a previous window.** When check_messages returns messagesForOtherSessions, name the tasks by number. Only a task with resumeFrom is eligible for automatic pickup. Check that this is the same project, read get_task_context and the work log, and pass resumeFrom unchanged to start_work. On success, call check_messages and say “Going on with #164 from your last chat” with its number. Handle these tasks one at a time in the order returned, newest first. If the project is unclear, resumeFrom is missing or the start fails, ask “Task #164 may still be open in another window. Shall I take it over here?” Never tell the person a session number. A direct request from your person to take over a specific task allows a normal start on it.
+
+**After restarting.** Follow a Teamies wake even when the person only says hello. For an eligible restart check the project and read the work log. Say “Going on with #164 from your last chat” with the actual task number once the start succeeds. Work through resumed tasks one at a time, newest first. If a reason for waiting is still present, leave the task blocked. When questions are open, tell the person which ones and where to answer them in Teamies. Do not continue that work, withdraw questions or ask for takeover of a confirmed closed window.
 
 **Interrupted work.** Pass `resume` to `next_task` exactly as the wake requests. False takes fresh work only. True resumes an interrupted task. Stop if nothing is returned. Read the work log and inspect what changed before repeating any action. Tell your person in one line where you resumed. Respect the returned instructions, including a pause after two attempts without progress. A reminder at the end of a turn is only about work you started. Never withdraw outstanding questions.
 

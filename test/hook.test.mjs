@@ -325,3 +325,26 @@ for (const app of ["claude", "codex"]) {
     });
   });
 }
+
+for (const app of ["claude", "codex"]) {
+  test(app + " retries a lost close on the next window and never on idle startup", async () => {
+    await connected();
+    const env = { TEAMIES_ADDRESS: teamies.origin };
+    const sessionId = "7".repeat(24), entryId = "8".repeat(24);
+    await hook({
+      hook_event_name: "PostToolUse",
+      tool_name: "mcp__teamies__start_work",
+      tool_response: answered({ work: { sessionId, entryId } }),
+    }, { app, env });
+    teamies.reported = 503;
+    await hook({ hook_event_name: "SessionEnd" }, { app, env });
+    teamies.reported = 204;
+    await hook({ ...START, session_id: "new-window" }, { app, env });
+    await hook({ ...START, session_id: "third-window" }, { app, env });
+    assert.deepEqual(teamies.reports().map((r) => r.body), [
+      { chat: CHAT, works: [sessionId], helpers: [], helpersDone: [] },
+      { chat: CHAT, ended: true, closedStarts: [entryId] },
+      { chat: CHAT, ended: true, closedStarts: [entryId] },
+    ]);
+  });
+}

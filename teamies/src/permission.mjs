@@ -10,14 +10,15 @@ import { hasOpenWork } from "./unfinished.mjs";
 
 const file = (dir, chat) => path.join(chatDir(dir, chat), "permission.json");
 
-export async function clearPermission(dir, chat) {
+export async function clearPermission(dir, chat, deadline = Infinity) {
   const marker = file(dir, chat);
   const serial = readJson(marker)?.serial;
   if (!serial) return;
   fs.rmSync(marker, { force: true });
   const key = readKey(dir);
   if (!key?.connected || Date.now() - serial > 60 * 60_000 + 90_000) return;
-  await call(key, "chat", { chat, permission: { serial, open: false } }, 800);
+  const remaining = Math.min(800, Math.floor(deadline - performance.now()));
+  if (remaining > 0) await call(key, "chat", { chat, permission: { serial, open: false } }, remaining);
 }
 
 export async function signal(event, { dir, app, pid }) {

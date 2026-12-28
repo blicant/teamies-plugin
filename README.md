@@ -12,9 +12,13 @@ Teamies is a work management app. With this plugin, Claude Code and Codex work o
 | Show helper (sub-agent) activity and short titles    | Yes                            | Yes                                                        |
 | Begin by itself when you give it something           | While a chat is open and idle  | macOS and Linux, while the chat's window is open and idle  |
 
-Everything important works through the connector and the skill alone. If the other parts are missing, write "Take my next task from Teamies" or "Work through my Teamies list".
+Write **check Teamies** to read messages and begin one eligible task. Ask **What’s waiting in Teamies?** for a summary only. The agent asks for any task approvals in Teamies. You still decide whether to allow commands in your app.
+
+When the plugin’s hooks are enabled, a prompt can show “This chat can't start Teamies tasks by itself. Write ‘check Teamies’ to begin.” This happens if the computer is disconnected, Codex has no queue or the plugin cannot identify the terminal. The notice appears once per chat. If the check times out, the plugin stays quiet and tries again on the next prompt. In VS Code, use an integrated terminal for the Codex CLI. If two windows share a folder and the plugin cannot tell which one to use, start manually in the intended chat.
 
 Beginning by itself in Codex uses `codex queue` when available. Everything else then goes on as before. The fixed reminder it writes in your chat looks as if you had typed it. It identifies whether new work, interrupted work or a message waits.
+
+The plugin checks terminal processes, their parent IDs, terminal names and working folders locally. It sends none of these to Teamies.
 
 The plugin never answers a permission question for you and never changes your settings. If your app asks before it uses a Teamies tool, a chat that began by itself waits there for you.
 
@@ -22,7 +26,7 @@ The plugin never answers a permission question for you and never changes your se
 
 1. You need Claude Code and Node 22 or newer, on Windows also Git for Windows. In Teamies, open **Connected apps** and copy the connector's address, which ends in `/mcp`. Write it for `ADDRESS` below.
 2. Install: `claude plugin install teamies --marketplace itsrebil/teamies-plugin --config address=ADDRESS`
-3. Sign in: `claude mcp login plugin:teamies:teamies`. In the browser choose your workspace and **Read and write**, then **Allow**.
+3. **Did you connect Teamies before? Then skip the sign-in and open a new chat.** This applies when your existing Claude Code connection is active at the same address. A manually added `teamies` connection can hide `plugin:teamies:teamies`. Both tool names work with the plugin hooks. For a new connection, run `claude mcp login plugin:teamies:teamies`. In the browser choose your workspace and **Read and write**, then **Allow**.
 4. Start `claude` in any folder and write `hello`. If it asks whether it may use a Teamies tool, answer yes.
 5. In Teamies open **Agents**, choose the agent and **Give it a task**. Don't touch the terminal: it begins within a minute. Do it three times. (If it asks about a tool, that question waits for you. "Don't ask again" is your choice.)
 6. Switch the network off for two minutes and on again, then give it another task: it begins within a minute.
@@ -64,7 +68,11 @@ The notice needs a connected waiting program and open Teamies work in that chat.
 
 ## After an interruption
 
-If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. Teamies gives the earlier chat time to finish before another chat takes over. After two tries without a progress update, the agent leaves it for you. Work that is blocked or has a stop request stays put.
+If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. When you close the window normally, the next window can continue immediately, one task at a time, newest first. In a host without automatic turns, send a greeting. If a question is open, the agent tells you where to answer it. Work with a stop request stays put.
+
+Some versions of Codex disconnect on exit without sending a close event. On Linux and macOS the plugin can use an existing Python 3 installation to watch for a successful exit from an idle terminal. This optional check needs operating system support for the exit status. A crash, an active turn or an unknown exit status keeps the usual delay.
+
+The plugin temporarily keeps a close report in its data folder so it can retry on startup. It contains only the chat ID and up to twenty start IDs. If Teamies cannot confirm the close, it allows the earlier chat time to finish. Two automatic attempts without progress leave the task for you. A confirmed normal restart uses no attempt.
 
 When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. The reminder pauses while a helper runs and for five minutes after it finishes. Claude Code receives the reminder as a normal instruction and skips it while its Stop event reports a background shell task. Codex displays a blocked stop when the plugin asks it to continue. This is the documented continuation signal. The reminder starts with the open task number when known, or the number of open tasks. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
 

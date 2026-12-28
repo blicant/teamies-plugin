@@ -42,7 +42,14 @@ test("no hook answers a permission question", () => {
   for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
     const events = Object.keys(json(`teamies/${file}`).hooks);
     const pre = json(`teamies/${file}`).hooks.PreToolUse;
-    assert.equal(pre.length, 1);
+    assert.equal(pre.length, 2);
+    const pairing = pre[1];
+    assert.equal(pairing.matcher, "^mcp__(plugin_teamies_)?teamies__connect_helper$");
+    assert.equal(pairing.hooks.length, 1);
+    const observer = pairing.hooks[0];
+    assert.match([observer.command, ...(observer.args ?? [])].join(" "), /hook\.mjs/);
+    assert.equal(observer.timeout, 2);
+    assert.ok(!observer.async);
     assert.equal(pre[0].matcher, file.endsWith("hooks.json") ? "^Agent$" : "^(spawn_agent|collaborationspawn_agent)$");
     assert.equal(pre[0].hooks.length, 1);
     const hook = pre[0].hooks[0];

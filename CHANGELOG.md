@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- Claude Code and Codex get a reminder to search for the plugin connection tool on the first prompts, even when the tool loads late.
+- A one-time notice helps with an unfinished connection. Write “connect Teamies” to check the setup.
+
 ## 0.3.2
 
 - Write “check Teamies” to read messages and start one eligible task. A first-prompt notice explains when automatic pickup is unavailable.

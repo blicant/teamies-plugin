@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Helpers can show a short launch title beside their kind. Ambiguous or sensitive labels are omitted.
+- Unfinished work reminders explain why the turn continues and identify the task when possible. Claude Code pauses them during background shell work.
+
 ## 0.3.0
 
 - Unfinished work reminders pause while a helper runs and for five minutes after it finishes. Claude Code gets a normal instruction when work remains.

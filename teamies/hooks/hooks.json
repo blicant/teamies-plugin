@@ -140,7 +140,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*teamies.*__(start_work|set_blocked|log_update|finish_work)$",
+        "matcher": "mcp__.*teamies.*__(next_task|get_task_context|start_work|set_blocked|log_update|finish_work)$",
         "hooks": [
           {
             "type": "command",
@@ -211,6 +211,20 @@
             "timeout": 2
           }
         ]
+      },
+      {
+        "matcher": "^Agent$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/helper-title.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -237,6 +251,22 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Agent$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/helper-title.mjs",
               "claude"
             ],
             "timeout": 2

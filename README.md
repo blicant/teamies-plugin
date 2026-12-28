@@ -9,7 +9,7 @@ Teamies is a work management app. With this plugin, Claude Code and Codex work o
 |                                                      | Claude Code                    | Codex in a terminal                                        |
 | ---------------------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
 | Take tasks, log, ask, finish, read messages          | Yes                            | Yes                                                        |
-| Show in Teamies how many helpers (sub-agents) work   | Yes                            | Yes                                                        |
+| Show helper (sub-agent) activity and short titles    | Yes                            | Yes                                                        |
 | Begin by itself when you give it something           | While a chat is open and idle  | macOS and Linux, while the chat's window is open and idle  |
 
 Everything important works through the connector and the skill alone. If the other parts are missing, write "Take my next task from Teamies" or "Work through my Teamies list".
@@ -37,9 +37,10 @@ The plugin never answers a permission question for you and never changes your se
 
 - **The AI** reads and changes in Teamies only what you allowed when you signed in, and only what you can open yourself. What it reads there goes to the provider of your AI app, like everything else in the chat.
 - **A small program** waits beside an open chat. It has a key of its own, which it makes on your computer and which only you can read there. It can hear that a task, interrupted work, a message or an answer waits for this agent, without seeing its contents. The same key lets it report chat activity. The AI passes on only a fingerprint of the key.
-- **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper that begins or ends (such as `Explore`), and the end of the chat. On closing the window it sends the latest start entry IDs for up to 20 tasks, so a late close cannot release work a different window has taken. Never what you, the AI or a helper wrote, and no file or folder name.
-- **The hooks** are started by your app at the start and end of a chat, a turn and a helper, and after Teamies calls that open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
-- **On your computer** it keeps the key and small files about open chats, in the plugin's own data folder. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
+- **It reports** the app's own id of the chat, which Teamies work the chat took, the kind of each helper (such as `Explore`), a short launch title when available, and the end of the chat. On closing the window it sends the latest start entry IDs for up to 20 tasks, so a late close cannot release work a different window has taken. It never reads a transcript or sends prompts, answers or paths.
+- **Helper titles** are visible only to the connected agent’s owner. The plugin accepts one line of at most 80 characters from Claude Code’s Agent description or a Codex task name. It drops labels that look like addresses, paths, keys or tokens. Keep sensitive information out of labels. If several launches could match, it omits the title. Teamies can show the linked task instead when it knows which one, or just the kind.
+- **The hooks** are started by your app at the start and end of a chat, a turn and a helper, before launching a helper and after Teamies calls that look up, open, update, block or finish work or connect the helper. The app hands them more than that, your prompt for example. They don't keep it and don't send it.
+- **On your computer** it keeps the key and small files about open chats in the plugin’s own data folder. These can include task numbers for local reminders and a filtered title while a helper starts or a report waits. It sends the key and its reports to the address you set and nowhere else. The line on which it hears that something waits goes to the server that Teamies names there, without the key.
 
 ## When you answer
 
@@ -65,7 +66,7 @@ The notice needs a connected waiting program and open Teamies work in that chat.
 
 If you gave the agent a task and its work was interrupted, a chat that can start by itself can pick up that work. It checks the work log and the current state first. Teamies gives the earlier chat time to finish before another chat takes over. After two tries without a progress update, the agent leaves it for you. Work that is blocked or has a stop request stays put.
 
-When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. The reminder pauses while a helper runs and for five minutes after it finishes. Claude Code receives the reminder as a normal instruction. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
+When a turn ends with open work, the plugin can remind the agent once to finish it or ask for what it needs. The reminder pauses while a helper runs and for five minutes after it finishes. Claude Code receives the reminder as a normal instruction and skips it while its Stop event reports a background shell task. Codex displays a blocked stop when the plugin asks it to continue. This is the documented continuation signal. The reminder starts with the open task number when known, or the number of open tasks. A power cut may prevent the stop hook from running. Recovery uses the existing waiting program when a chat is open. If your app only supports the skill, ask the agent to continue the task.
 
 ## If something doesn't work
 
@@ -80,6 +81,10 @@ No dependencies and no build step.
 - `teamies/`: the plugin. `src/hook.mjs` answers the app's hooks, `src/wait.mjs` waits, `skills/teamies/SKILL.md` tells the AI how to work.
 - `node --test "test/*.test.mjs"` runs the tests, `claude plugin validate teamies --profile directory --strict` checks the manifests.
 - `node scripts/pack-openai.mjs ADDRESS` packs the smaller plugin, connector and skill alone, for a directory that takes no hooks.
+
+### Helper hook compatibility
+
+Checked with Codex CLI 0.180.0 using a local test provider. Classic `spawn_agent` returned an agent ID and a generated nickname in `PostToolUse`. The nickname does not describe the work. With multi-agent v2, the hook tool name was `collaborationspawn_agent`. Its `PreToolUse` input included `task_name`. The result contained a path, which the plugin ignores. Neither app supplies the launch call ID on `SubagentStart`. A single pending launch of the same kind in that chat can supply the label for up to five seconds. Missing or unrecognised fields leave the helper unnamed.
 
 ### Versions
 

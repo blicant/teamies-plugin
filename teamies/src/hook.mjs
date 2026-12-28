@@ -5,7 +5,8 @@
 import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
-import { newTurn, recordWork, remindOnce } from "./unfinished.mjs";
+import { takeTitle } from "./helper-title.mjs";
+import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
 import { rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
@@ -120,6 +121,8 @@ export async function handle(event, { app, dir, address, pid, record }) {
     case "Stop": {
       if (event.agent_id) return null;
       await clearPermission(dir, chat).catch(() => {});
+      if (app === "claude" && Array.isArray(event.background_tasks) &&
+          event.background_tasks.some((task) => task?.type === "shell")) return finishTurn(false);
       if (helpersRunning(dir, chat) || helperJustFinished(dir, chat)) return finishTurn(false);
       const reminder = remindOnce(dir, chat, event);
       if (reminder && app === "claude") {
@@ -141,12 +144,16 @@ export async function handle(event, { app, dir, address, pid, record }) {
         return null;
       }
       const result = toolResult(event.tool_response);
+      const tool = String(event.tool_name).split("__").at(-1);
+      if (record && (tool === "next_task" || tool === "get_task_context")) {
+        rememberTask(dir, chat, result?.task);
+        return null;
+      }
       const work = result?.work?.sessionId;
       if (typeof work !== "string" || !/^[a-f0-9]{24}$/.test(work)) return null;
       if (record) {
-        const tool = String(event.tool_name).split("__").at(-1);
         const waiting = result.openQuestions || result.work.blocked || result.stopRequested;
-        recordWork(dir, chat, tool, work, waiting);
+        recordWork(dir, chat, tool, work, waiting, event.tool_input?.taskId);
         return null;
       }
       rememberStart(dir, chat, work, result.work.entryId);
@@ -156,8 +163,9 @@ export async function handle(event, { app, dir, address, pid, record }) {
     }
     case "SubagentStart": {
       if (!event.agent_id || !event.agent_type) return null;
-      // Only what kind of helper it is: never its prompt or its answer.
       const helper = { id: event.agent_id, type: String(event.agent_type) };
+      const name = takeTitle(dir, chat, helper.type);
+      if (name) helper.name = name;
       note(dir, chat, { helper });
       await flush(dir, chat);
       return null;

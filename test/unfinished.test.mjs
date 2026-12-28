@@ -87,3 +87,36 @@ for (const app of ["claude", "codex"]) {
     assert.equal(await send("Stop"), null);
   });
 }
+
+for (const app of ["claude", "codex"]) {
+  test(app + " opens with a local task number and never repeats a task title", async (t) => {
+    const { send, work } = fixture(t, app);
+    const id = "a".repeat(24);
+    const taskId = "b".repeat(24);
+    await send("PostToolUse", {
+      tool_name: "mcp__teamies__next_task",
+      tool_response: { task: { id: taskId, number: "#42", title: "Private title" } },
+    });
+    await send("PostToolUse", {
+      tool_name: "mcp__teamies__start_work",
+      tool_input: { taskId },
+      tool_response: { work: { sessionId: id } },
+    });
+    await work("log_update", id);
+    const background = { background_tasks: [{ type: "shell", status: "running" }] };
+    if (app === "claude") {
+      assert.equal(await send("Stop", background), null);
+    }
+    const answer = await send("Stop", app === "codex" ? background : {});
+    const reason = answer.reason ?? answer.hookSpecificOutput.additionalContext;
+    assert.ok(reason.startsWith("Teamies: #42 is still open. This is a reminder, not an error."));
+    assert.doesNotMatch(reason, /Private/);
+    await send("UserPromptSubmit");
+    await send("PostToolUse", {
+      tool_name: "mcp__teamies__start_work",
+      tool_input: { taskId: "#73" },
+      tool_response: { work: { sessionId: id } },
+    });
+    assert.match(JSON.stringify(await send("Stop")), /Teamies: #73 is still open/);
+  });
+}

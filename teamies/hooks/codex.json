@@ -99,7 +99,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*teamies.*__(start_work|set_blocked|log_update|finish_work)$",
+        "matcher": "mcp__.*teamies.*__(next_task|get_task_context|start_work|set_blocked|log_update|finish_work)$",
         "hooks": [
           {
             "type": "command",
@@ -152,6 +152,19 @@
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/src/permission.mjs\" codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\src\\permission.mjs\" codex",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(spawn_agent|collaborationspawn_agent)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/src/helper-title.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\helper-title.mjs\" codex",
             "timeout": 2
           }
         ]

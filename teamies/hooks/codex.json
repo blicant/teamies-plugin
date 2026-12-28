@@ -156,6 +156,17 @@
             "timeout": 2
           }
         ]
+      },
+      {
+        "matcher": "^mcp__(plugin_teamies_)?teamies__connect_helper$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\src\\hook.mjs\" codex",
+            "timeout": 2
+          }
+        ]
       }
     ]
   }

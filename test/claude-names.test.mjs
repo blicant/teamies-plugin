@@ -50,6 +50,9 @@ for (const prefix of ["mcp__teamies__", "mcp__plugin_teamies_teamies__"]) {
     const note = await send("SessionStart", { source: "startup" });
     const fingerprint = fingerprintOf(readKey(dir).key);
     assert.ok(note.includes(fingerprint));
+    assert.equal(await send("PreToolUse", {
+      tool_name: prefix + "connect_helper", tool_input: { fingerprint },
+    }), "");
     await send("PostToolUse", {
       tool_name: prefix + "connect_helper", tool_input: { fingerprint },
       tool_response: answered({ connected: true }),

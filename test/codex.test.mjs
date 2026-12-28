@@ -193,14 +193,14 @@ for (const [name, code, busy] of [["rapid", 0, false], ["clean", 0, false], ["cr
 
 const hint = "This chat can't start Teamies tasks by itself. Write “check Teamies” to begin.";
 
-for (const missing of ["queue", "window", "connection", "connector"]) {
+for (const missing of ["queue", "window", "connector"]) {
   test("one first-prompt notice without a " + missing, { skip }, async () => {
     standIn({ queue: missing !== "queue" });
     if (missing !== "connector") {
       openWindow();
       if (missing === "window") openWindow();
       await hook("SessionStart", { source: "startup" });
-      if (missing !== "connection") keyConnected(data, readKey(data).key);
+      keyConnected(data, readKey(data).key);
     }
     const prompt = { prompt: "private prompt text" };
     assert.equal((await hook("UserPromptSubmit", { ...prompt, agent_id: "helper" })).out, "");
@@ -393,4 +393,18 @@ test("an interrupted connector probe can recover on the next prompt", { skip }, 
   standIn({ queue: true });
   assert.match((await hook("UserPromptSubmit")).out, /connect_helper/);
   assert.ok(waiterOf(data, CHAT));
+});
+
+test("a new computer gets pairing instructions first and one notice only after a missed turn", { skip }, async () => {
+  standIn({ queue: true });
+  openWindow();
+  await hook("SessionStart", { source: "startup" });
+  const one = await hook("UserPromptSubmit", { prompt: "hello" });
+  assert.ok(one.out.includes(fingerprintOf(readKey(data).key)));
+  assert.ok(!one.out.includes(hint));
+  assert.match(JSON.parse((await hook("Stop")).out).systemMessage, /connect Teamies/);
+  assert.match((await hook("UserPromptSubmit")).out, /connect_helper/);
+  assert.equal((await hook("Stop")).out, "");
+  assert.equal((await hook("UserPromptSubmit")).out, "");
+  assert.equal(teamies.asked().length, 0);
 });

@@ -257,6 +257,20 @@
             "timeout": 2
           }
         ]
+      },
+      {
+        "matcher": "^mcp__(plugin_teamies_)?teamies__connect_helper$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
+              "claude"
+            ],
+            "timeout": 2
+          }
+        ]
       }
     ]
   }

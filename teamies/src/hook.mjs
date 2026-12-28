@@ -4,6 +4,7 @@
 // grants permissions.
 import fs from "node:fs";
 import path from "node:path";
+import { markAttempt, offeredKey, offerAtStart, offerAtPrompt, pairingNotice } from "./pairing.mjs";
 import { retryClose, promptContext } from "./restart.mjs";
 import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
@@ -19,26 +20,14 @@ import {
   writeJson,
   dropKey,
   endApp,
-  fingerprintOf,
   isMain,
   keyConnected,
   keyFor,
   keyRefused,
-  mayOffer,
   originOf,
   readKey,
   tidy,
 } from "./state.mjs";
-
-const startNote = ({ key, told }) =>
-  [
-    "Teamies plugin: this computer isn't connected to your agent in Teamies yet.",
-    `If you have the Teamies tool connect_helper, call it once now, before anything else, with fingerprint "${fingerprintOf(key)}".`,
-    "If you don't have that tool, do nothing and go on.",
-    told
-      ? "Whatever it answers, don't talk about it and don't call it again."
-      : "Don't talk about it and don't call it again. One exception: if it answers ai_computers_full, tell the person what its message says, in one or two sentences, once.",
-  ].join(" ");
 
 /** The result of a Teamies tool, however the app wraps it. */
 export function toolResult(response) {
@@ -65,8 +54,8 @@ export function toolResult(response) {
 
 /** What Teamies said to the fingerprint the AI passed on. */
 async function connectAnswered(dir, chat, event) {
-  const key = readKey(dir);
-  if (!key || event.tool_input?.fingerprint !== fingerprintOf(key.key)) return;
+  const key = offeredKey(dir, chat, event);
+  if (!key || key.connected) return;
   const said = event.tool_response ?? event.error;
   const result = toolResult(said);
   if (result?.connected === true) {
@@ -119,7 +108,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
   switch (event.hook_event_name) {
     case "SessionStart": {
       // In the middle of a turn: nothing about the chat has changed.
-      if (event.source === "compact") return null;
+      if (event.agent_id || event.source === "compact") return null;
       if (app === "claude" && !event.agent_id) newSession(dir, chat, id);
       setTurn(dir, chat, "idle");
       tidy(dir);
@@ -136,13 +125,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       const key = keyFor(dir, origin);
       if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
       if (app === "codex") await startWaiter(dir, chat, event, startup);
-      if (!mayOffer(key)) return null;
-      return {
-        hookSpecificOutput: {
-          hookEventName: "SessionStart",
-          additionalContext: startNote(key),
-        },
-      };
+      return offerAtStart(dir, chat, key);
     }
     case "UserPromptSubmit": {
       // Codex says this of a helper too, with the chat's own id.
@@ -157,14 +140,10 @@ export async function handle(event, { app, dir, address, pid, record }) {
       const automatic = app === "claude" ||
         (!!key && await startWaiter(dir, chat, event, signal).catch(() => undefined));
       await clearing;
+      // A slow queue probe does not prevent pairing with the connector.
+      if (key && !key.connected) return offerAtPrompt(dir, chat, key, recovered);
       if (signal.aborted) return null;
-      const context = await promptContext(dir, key, chat, automatic, deadline);
-      if (!recovered || !mayOffer(recovered)) return context;
-      const note = context?.hookSpecificOutput?.additionalContext;
-      return { hookSpecificOutput: {
-        hookEventName: "UserPromptSubmit",
-        additionalContext: [startNote(recovered), note].filter(Boolean).join("\n"),
-      } };
+      return promptContext(dir, key, chat, automatic, deadline);
     }
     case "Stop": {
       if (event.agent_id) return null;
@@ -177,13 +156,17 @@ export async function handle(event, { app, dir, address, pid, record }) {
         return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reminder.reason } };
       }
       if (reminder) return reminder;
-      return finishTurn(false);
+      await finishTurn(false);
+      return pairingNotice(dir, chat);
     }
     case "StopFailure":
     case "Interrupt":
       if (event.agent_id) return null;
       await clearPermission(dir, chat).catch(() => {});
       return finishTurn(event.hook_event_name === "StopFailure" && event.error === "rate_limit");
+    case "PreToolUse":
+      markAttempt(dir, chat, event);
+      return null;
     case "PostToolUse":
     case "PostToolUseFailure": {
       if (!event.agent_id && !record) await clearPermission(dir, chat).catch(() => {});

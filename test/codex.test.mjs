@@ -276,3 +276,32 @@ test("a missing connector cannot borrow the previous chat's connected key", { sk
   await hook("SessionEnd", {}, other);
   assert.equal(teamies.calls.length, 0);
 });
+
+test("BSD ps keeps a long fnm path intact and inspects only the native child", { skip }, async () => {
+  standIn({ queue: true });
+  const wrapper = openWindow();
+  const native = openWindow();
+  const base = "/Users/Example Person/.local/share/fnm/node-versions/v22.12.0/installation";
+  const binary = base + "/lib/node_modules/@openai/codex/vendor/CLI review build/codex";
+  const calls = path.join(dir, "process-probes");
+  fs.writeFileSync(path.join(dir, "ps"), [
+    "#!/bin/sh",
+    `echo "$*" >> "${calls}"`,
+    'case "$*" in',
+    '  "-ax -ww -o pid=,ppid=,tty=,comm=")',
+    `    echo "${wrapper.pid} 1 ttys001 ${base}/bin/node"`,
+    `    echo "${native.pid} ${wrapper.pid} ttys001 ${binary}" ;;`,
+    `  "-ww -p ${wrapper.pid} -o args=") echo "node ${base}/bin/codex" ;;`,
+    `  "-ww -p ${native.pid} -o args=") echo "${binary} --no-alt-screen" ;;`,
+    // With comm in the middle macOS prints just the first 16 characters.
+    `  *) echo "${native.pid} ${wrapper.pid} ttys001 ${binary.slice(0,16)}" ;;`,
+    "esac",
+  ].join("\n"));
+  await hook("SessionStart", { source: "startup" });
+  assert.equal(chatOfWindow(data, native.pid), CHAT);
+  assert.equal(chatOfWindow(data, wrapper.pid), null);
+  assert.deepEqual(fs.readFileSync(calls, "utf8").trim().split("\n"), [
+    "-ax -ww -o pid=,ppid=,tty=,comm=",
+    `-ww -p ${native.pid} -o args=`,
+  ]);
+});

@@ -26,9 +26,11 @@ export async function folderOf(pid, platform = process.platform, command = run) 
 
 // macOS comm can be a path with spaces. Keep it as the final column.
 // Avoid reading other programs' arguments, including the user's prompts.
-async function interactive(pid) {
+async function interactive(pid, executable) {
   const { stdout } = await run("ps", ["-ww", "-p", String(pid), "-o", "args="], options);
-  return !!stdout.trim() && !notInteractive.test(stdout);
+  const command = stdout.trim();
+  const args = command.startsWith(executable) ? command.slice(executable.length) : command;
+  return !!command && !notInteractive.test(args);
 }
 
 export async function selectWindow(list, parent, matches, available, source) {
@@ -36,8 +38,9 @@ export async function selectWindow(list, parent, matches, available, source) {
   for (const line of list.split("\n")) {
     const [, id, ppid, tty, file] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/.exec(line) ?? [];
     if (!id) continue;
-    const codex = /^codex(?:-tui|-(?:aarch64|x86_64)-[\w-]+)?$/.test(path.basename(file.trim()));
-    rows.set(Number(id), { pid: Number(id), parent: Number(ppid), tty, codex });
+    const executable = file.trim();
+    const codex = /^codex(?:-tui|-(?:aarch64|x86_64)-[\w-]+)?$/.test(path.basename(executable));
+    rows.set(Number(id), { pid: Number(id), parent: Number(ppid), tty, codex, executable });
   }
   // A shell may sit between the hook and Codex. Prefer this direct link,
   // even when two integrated VS Code terminals opened in the same folder.
@@ -48,14 +51,21 @@ export async function selectWindow(list, parent, matches, available, source) {
     if (!terminal(row.tty)) continue;
     tty ??= row.tty;
     if (row.tty !== tty) break;
-    if (row.codex) return await matches(row.pid) ? row.pid : null;
+    if (row.codex) return await matches(row.pid, row.executable) ? row.pid : null;
   }
   // A detached app server may leave no ancestry link. Only consider a
   // single compatible terminal. A startup may use a uniquely free one.
   const candidates = [...rows.values()].filter((row) =>
     row.codex && terminal(row.tty) && (!tty || tty === row.tty));
-  const open = (await Promise.all(candidates.map(async ({ pid }) =>
-    await matches(pid) ? pid : null))).filter(Boolean);
+  const matching = (await Promise.all(candidates.map(async (row) =>
+    await matches(row.pid, row.executable) ? row : null))).filter(Boolean);
+  // A Node launcher normally has comm=node. If its process title also
+  // reads codex, count only its interactive child on that same terminal.
+  // A noninteractive app-server child must never hide a real TUI.
+  const wrappers = new Set(matching
+    .filter((row) => rows.get(row.parent)?.tty === row.tty)
+    .map((row) => row.parent));
+  const open = matching.map((row) => row.pid).filter((pid) => !wrappers.has(pid));
   if (open.length === 1) {
     // An unrelated resume with no terminal evidence must not displace
     // a chat just because its terminal happens to be the only visible one.
@@ -68,9 +78,11 @@ export async function selectWindow(list, parent, matches, available, source) {
 
 export async function windowOf(dir, { cwd, source }, chat) {
   const folder = fs.realpathSync(cwd);
-  const { stdout } = await run("ps", ["-axww", "-o", "pid=,ppid=,tty=,comm="], options);
+  // macOS truncates a middle comm field even with -ww. Keep comm last
+  // and request arguments separately by PID, also in the last column.
+  const { stdout } = await run("ps", ["-ax", "-ww", "-o", "pid=,ppid=,tty=,comm="], options);
   return selectWindow(stdout, process.ppid,
-    async (pid) => (await folderOf(pid)) === folder && await interactive(pid),
+    async (pid, executable) => (await folderOf(pid)) === folder && await interactive(pid, executable),
     (pid) => {
       const owner = chatOfWindow(dir, pid);
       return !owner || owner === chat;

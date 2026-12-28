@@ -43,3 +43,23 @@ test("no guessing between two unclaimed windows or two already in use", async ()
   assert.equal(await selectWindow(mac, 0, () => true, (pid) => pid === 81, "resume"), null);
   assert.equal(await selectWindow(mac, 0, () => true, (pid) => pid === 81, "startup"), 81);
 });
+
+test("a cut macOS executable or incomplete line cannot identify a window", async () => {
+  const path = "/Users/example/.local/share/fnm/node-versions/v22.12.0/installation/bin/codex";
+  const cut = path.slice(0, 16);
+  assert.equal(cut, "/Users/example/.");
+  for (const row of [`19 18 ttys007 ${cut}`, "19 18 ttys007", "19 18", "19"]) {
+    assert.equal(await selectWindow(row, 0, () => true, () => true, "startup"), null);
+  }
+  assert.equal(await selectWindow(`19 18 ttys007 ${path}`, 0, () => true, () => true, "startup"), 19);
+});
+
+test("a launcher also named codex and its binary count as one terminal", async () => {
+  const list = [
+    "100 1 ttys002 /Users/Example Person/.local/share/fnm/bin/codex",
+    "101 100 ttys002 /Users/Example Person/Application Support/vendor/bin/codex",
+  ].join("\n");
+  assert.equal(await selectWindow(list, 0, () => true, () => true, "startup"), 101);
+  // A noninteractive child (for example app-server) leaves the TUI intact.
+  assert.equal(await selectWindow(list, 0, (pid) => pid === 100, () => true, "startup"), 100);
+});

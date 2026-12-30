@@ -1,9 +1,12 @@
 // The calls the plugin may make with its key. It says and hears nothing
 // else, and never prints or logs the key.
-export async function call({ origin, key }, name, body, timeout = 15_000) {
+import { pluginHeader } from "./wake.mjs";
+
+export async function call({ origin, key }, name, body, timeout = 15_000, reason) {
   const response = await fetch(`${origin}/api/v1/ai-helper/${name}`, {
     method: "POST",
     headers: {
+      ...pluginHeader(name, reason),
       authorization: `Bearer ${key}`,
       "content-type": "application/json",
     },

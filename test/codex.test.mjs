@@ -83,6 +83,7 @@ test("starts one waiting program, which puts one fixed sentence in this chat", {
   teamies.answers = [{ waiting: "task", title: "$(touch /tmp/x)" }, {}];
   keyConnected(data, key);
   await until(() => fs.existsSync(queued), "a sentence", 8_000);
+  assert.match(teamies.asked()[0].plugin, /^\d+\.\d+\.\d+; wake=yes$/);
   const words = ["queue", "--thread", CHAT, "--message", SENTENCE, ""];
   assert.equal(fs.readFileSync(queued, "utf8"), words.join("\n"));
   await hook("SessionEnd");
@@ -413,4 +414,25 @@ test("a new computer gets pairing instructions first and one notice only after a
   assert.equal((await hook("Stop")).out, "");
   assert.equal((await hook("UserPromptSubmit")).out, "");
   assert.equal(teamies.asked().length, 0);
+});
+
+test("a manual chat reports its reason only after pairing", { skip }, async () => {
+  standIn({ queue: false });
+  await hook("SessionStart", { source: "startup" });
+  await hook("UserPromptSubmit");
+  assert.equal(teamies.calls.length, 0);
+  const fingerprint = fingerprintOf(readKey(data).key);
+  await hook("PostToolUse", {
+    tool_name: "mcp__teamies__connect_helper",
+    tool_input: { fingerprint },
+    tool_response: { connected: true },
+  });
+  assert.equal(teamies.calls.length, 1);
+  const { version } = JSON.parse(fs.readFileSync(new URL("../teamies/.codex-plugin/plugin.json", import.meta.url)));
+  assert.deepEqual(teamies.reports()[0].body, { chat: CHAT, works: [], helpers: [], helpersDone: [] });
+  assert.equal(teamies.reports()[0].plugin, version + "; wake=no_queue");
+  await hook("SessionStart", { source: "resume" });
+  assert.equal(teamies.reports().length, 2);
+  assert.deepEqual(teamies.reports()[1].body, { chat: CHAT });
+  assert.equal(teamies.reports()[1].plugin, version + "; wake=no_queue");
 });

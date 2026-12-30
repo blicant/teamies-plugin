@@ -191,7 +191,12 @@ for (const [name, code, busy] of [["rapid", 0, false], ["clean", 0, false], ["cr
   });
 }
 
-const hint = "This chat can't start Teamies tasks by itself. Write “check Teamies” to begin.";
+const hint = "Tell the person once, exactly:";
+const reason = {
+  queue: "This Codex can’t queue tasks",
+  window: "The plugin can’t tell which Codex terminal",
+  connector: "The plugin couldn’t find the Teamies connector",
+};
 
 for (const missing of ["queue", "window", "connector"]) {
   test("one first-prompt notice without a " + missing, { skip }, async () => {
@@ -206,7 +211,8 @@ for (const missing of ["queue", "window", "connector"]) {
     assert.equal((await hook("UserPromptSubmit", { ...prompt, agent_id: "helper" })).out, "");
     const one = await hook("UserPromptSubmit", prompt);
     const context = JSON.parse(one.out).hookSpecificOutput.additionalContext;
-    assert.ok(context.endsWith(hint));
+    assert.ok(context.startsWith(hint + " " + reason[missing]));
+    assert.ok(context.includes(missing === "connector" ? "connect Teamies" : "check Teamies"));
     assert.doesNotMatch(context, /private prompt text|tmc_hk_|http/);
     assert.equal((await hook("UserPromptSubmit", prompt)).out, "");
     if (missing === "window") assert.equal(waiterOf(data, CHAT), undefined);
@@ -275,7 +281,7 @@ echo "--thread --message"
   const other = CHAT.replace(/.$/, "b");
   await hook("SessionStart", { source: "startup" }, other);
   const { out } = await hook("UserPromptSubmit", { prompt: "hello" }, other);
-  assert.ok(out.includes(hint));
+  assert.ok(out.includes(reason.connector));
   assert.equal(waiterOf(data, other), undefined);
   await hook("SessionEnd", {}, other);
   assert.equal(teamies.calls.length, 0);
@@ -337,7 +343,7 @@ test("a queue timeout preserves both the restart and notice for the next conclus
   standIn({ queue: false });
   teamies.answers = [{ waiting: "resume" }];
   const retry = await hook("UserPromptSubmit");
-  assert.ok(retry.out.includes(hint));
+  assert.ok(retry.out.includes(reason.queue));
   assert.match(retry.out, /resume true/);
   assert.equal(teamies.asked().length, 1);
   assert.equal((await hook("UserPromptSubmit")).out, "");

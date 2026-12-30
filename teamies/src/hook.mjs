@@ -90,11 +90,11 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (!event.agent_id && event.hook_event_name === "SessionEnd") endApp(dir, pid);
       return null;
     }
-    if (app !== "codex" || readJson(missing) !== "retry") return promptContext(dir, null, chat, false);
+    if (app !== "codex" || readJson(missing) !== "retry") return promptContext(dir, null, chat, "connector");
     const from = await codexAddress(signal);
     if (from === undefined || signal.aborted) return null;
     const origin = originOf(from);
-    if (!origin) return promptContext(dir, null, chat, false);
+    if (!origin) return promptContext(dir, null, chat, "connector");
     recovered = keyFor(dir, origin);
     fs.rmSync(missing, { force: true });
     if (deadline - performance.now() > 2_300) await retryClose(dir, recovered, chat).catch(() => {});
@@ -137,13 +137,13 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (app === "codex") pickup(dir, chat, event.prompt);
       // Codex may take up an old chat again without a new start.
       const key = readKey(dir);
-      const automatic = app === "claude" ||
-        (!!key && await startWaiter(dir, chat, event, signal).catch(() => undefined));
+      const status = !key ? "connector" : app === "claude" ? "ready"
+        : await startWaiter(dir, chat, event, signal).catch(() => undefined);
       await clearing;
       // A slow queue probe does not prevent pairing with the connector.
       if (key && !key.connected) return offerAtPrompt(dir, chat, key, recovered);
       if (signal.aborted) return null;
-      return promptContext(dir, key, chat, automatic, deadline);
+      return promptContext(dir, key, chat, status, deadline);
     }
     case "Stop": {
       if (event.agent_id) return null;
@@ -226,6 +226,10 @@ async function readInput() {
 }
 
 if (isMain(import.meta.url)) {
+  // The host may stop reading before our asynchronous write completes.
+  process.stdout.once("error", (error) => {
+    if (error.code !== "EPIPE") throw error;
+  });
   const { env, argv } = process;
   const app = argv[2] === "codex" ? "codex" : "claude";
   const claude = app === "claude";

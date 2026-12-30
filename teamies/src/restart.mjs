@@ -62,18 +62,27 @@ export async function onPrompt(dir, key, chat, deadline = Infinity) {
   }
 }
 
+// Only plugin-owned text can reach the chat, never a probe error or an address.
+const notices = new Map([
+  ["windows", "The Teamies plugin can’t start tasks automatically in Codex on Windows. Write “check Teamies” or run Codex in Ubuntu under WSL."],
+  ["connector", "The plugin couldn’t find the Teamies connector. Check your connection in the app, then open a new chat and write “connect Teamies”."],
+  ["queue", "This Codex can’t queue tasks in an open chat. Write “check Teamies” or update the Codex CLI and open a new chat."],
+  ["chat", "The plugin can’t identify this Codex chat. Write “check Teamies” or open a new chat in the Codex CLI."],
+  ["window", "The plugin can’t tell which Codex terminal to use. Write “check Teamies” here or open a new chat in a single terminal for this folder."],
+]);
+
 // Only the first conclusive main prompt gets the availability note. An atomic marker
 // keeps simultaneous hooks from repeating it. Store no prompt or response.
-export async function promptContext(dir, key, chat, automatic, deadline) {
+export async function promptContext(dir, key, chat, status, deadline) {
   // Unknown leaves both the first-prompt note and restart receipt intact.
   // A later prompt will retry without a speculative waiting request.
-  if (automatic === undefined) return null;
+  if (status !== "ready" && !notices.has(status)) return null;
   const first = writeNewJson(path.join(chatDir(dir, chat), "first-prompt"), true);
-  if (automatic && key?.connected) return null;
-  const restart = !automatic && key?.connected
+  if (status === "ready") return null;
+  const restart = key?.connected
     ? await onPrompt(dir, key, chat, deadline).catch(() => null) : null;
   if (!first) return restart || null;
-  const note = "Tell the person once, exactly: This chat can't start Teamies tasks by itself. Write “check Teamies” to begin.";
+  const note = "Tell the person once, exactly: " + notices.get(status);
   const context = restart?.hookSpecificOutput?.additionalContext;
   return {
     hookSpecificOutput: {

@@ -18,7 +18,7 @@ After installation and sign-in, open a new chat and say **hello**. The plugin as
 
 If the note is missing, check that the plugin hooks are enabled and open a new chat. If the tool is missing, check the connector and sign-in. If five computers already use this agent, disconnect one in Teamies under **Connected apps**. If you decline permission, the agent must wait for you to ask again before retrying in that chat.
 
-When the plugin’s hooks are enabled, a prompt can show “This chat can't start Teamies tasks by itself. Write ‘check Teamies’ to begin.” This happens if there is no connector address, Codex has no queue or the plugin cannot identify the terminal. The notice appears once per chat. If the check times out, the plugin stays quiet and tries again on the next prompt. In VS Code, use an integrated terminal for the Codex CLI. If two windows share a folder and the plugin cannot tell which one to use, start manually in the intended chat.
+When a chat needs a manual start, the first prompt explains why and what to try. The Teamies plugin cannot start tasks automatically in native Windows Codex. Write **check Teamies** or run the Codex CLI in Ubuntu under Windows Subsystem for Linux (WSL). Other notices cover a missing connector, a Codex version without a queue, or a chat or terminal the plugin cannot identify. The notice appears once per chat. If the check times out, the plugin stays quiet and tries again on the next prompt. In VS Code, use an integrated terminal for the Codex CLI. If two windows share a folder and the plugin cannot tell which one to use, start manually in the intended chat.
 
 Beginning by itself in Codex uses `codex queue` when available. Everything else then goes on as before. The fixed reminder it writes in your chat looks as if you had typed it. It identifies whether new work, interrupted work or a message waits.
 
@@ -35,9 +35,11 @@ The plugin never answers a permission question for you and never changes your se
 5. In Teamies open **Agents**, choose the agent and **Give it a task**. Don't touch the terminal: it begins within a minute. Do it three times. (If it asks about a tool, that question waits for you. "Don't ask again" is your choice.)
 6. Switch the network off for two minutes and on again, then give it another task: it begins within a minute.
 7. Write `/usage`, leave the chat alone for an hour and write `/usage` again: waiting has used nothing.
-8. Codex: `codex plugin marketplace add itsrebil/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, choose **Trust all and continue**, write `hello`, then do step 5.
+8. Codex: `codex plugin marketplace add itsrebil/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, review the Teamies hooks with `/hooks` and trust only commands you recognise. Open a new chat, write `hello`, then do step 5. On native Windows, write **check Teamies** to begin.
 
 **Update:** `claude plugin update teamies@teamies`, or `codex plugin marketplace upgrade teamies` and `codex plugin add teamies@teamies`.
+
+**After a Codex update or a plugin update**, run `/hooks` in the Codex CLI. Codex skips new or changed hooks until you review them. Check the source and commands, trust the Teamies hooks you recognise, then open a new chat and say **hello**. If a trusted hook still fails, check that Node 22 or newer is available and that the hook points to the installed plugin.
 
 **Remove:** `claude plugin uninstall teamies@teamies`, or `codex plugin remove teamies@teamies` and `codex mcp remove teamies`. Then choose **Disconnect** beside the agent under **Connected apps** in Teamies, which also ends the keys of your computers.
 

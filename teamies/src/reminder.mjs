@@ -26,6 +26,10 @@ export function reminder({ agent_id, session_id, hook_event_name }, { dir, pid }
 }
 
 if (isMain(import.meta.url)) {
+  // The host may stop reading before our asynchronous write completes.
+  process.stdout.once("error", (error) => {
+    if (error.code !== "EPIPE") throw error;
+  });
   try {
     const claude = process.argv[2] === "claude";
     let text = "";

@@ -75,19 +75,20 @@ export const queue = (chat, kind) =>
 const waiterFile = (dir, chat) => path.join(chatDir(dir, chat), "waiter.json");
 export const waiterOf = (dir, chat) => readJson(waiterFile(dir, chat))?.pid;
 
-/** One waiting program for this chat, if this Codex can be woken at all. */
+/** A fixed status for this chat. An inconclusive probe returns undefined. */
 export async function startWaiter(dir, chat, event, signal) {
   const running = waiterOf(dir, chat);
-  if (running && isAlive(running)) return true;
-  if (windows || !THREAD.test(chat)) return false;
+  if (running && isAlive(running)) return "ready";
+  if (windows) return "windows";
+  if (!THREAD.test(chat)) return "chat";
   const [supported, window] = await Promise.all([
     hasQueue(signal),
     windowOf(dir, event, chat, signal).catch(() => undefined),
   ]);
   if (signal?.aborted) return;
-  if (supported === false) return false;
+  if (supported === false) return "queue";
   if (supported === undefined || window === undefined) return;
-  if (!window || !claimApp(dir, window, chat, event.source)) return false;
+  if (!window || !claimApp(dir, window, chat, event.source)) return "window";
   const child = spawn(process.execPath, [WAIT, dir, "codex", chat, String(window)], {
     cwd: dir,
     detached: true,
@@ -96,5 +97,5 @@ export async function startWaiter(dir, chat, event, signal) {
   child.on("error", () => {});
   if (child.pid) writeJson(waiterFile(dir, chat), { pid: child.pid });
   child.unref();
-  return child.pid ? true : undefined;
+  return child.pid ? "ready" : undefined;
 }

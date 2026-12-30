@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5
+
+- The first prompt now explains why a chat needs a manual start and what to do next. On Windows, Codex users can write “check Teamies” or run Codex in Ubuntu under WSL.
+- A hook can finish quietly if the app closes its output pipe before reading the reply.
+
 ## 0.3.4
 
 - A message alert in Claude Code no longer assumes the sender is your person.

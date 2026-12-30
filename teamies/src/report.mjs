@@ -61,7 +61,7 @@ export function helperJustFinished(dir, chat) {
   return elapsed >= 0 && elapsed < 5 * 60_000;
 }
 
-/** Notes one thing. `event`: { works } | { helper } | { done } | {}. */
+/** Notes one thing. `event`: { works } | { helper } | { done } | { reason } | {}. */
 export function note(dir, chat, event) {
   const folder = chatDir(dir, chat);
   const { helper, done } = event;
@@ -131,8 +131,8 @@ export async function flush(dir, chat, together = TOGETHER_MS) {
 }
 
 /** One report. A key that has ended is dropped: the next chat makes another. */
-export async function tell(dir, key, report, timeout) {
-  const answer = await call(key, "chat", report, timeout);
+export async function tell(dir, key, report, timeout, reason) {
+  const answer = await call(key, "chat", report, timeout, reason);
   if (answer.status === 401) dropKey(dir, key.key);
   if (answer.status === 204 && !report.ended && !report.permission) {
     rememberSetting(dir, report.chat, key, answer.rateLimits);
@@ -153,7 +153,8 @@ async function sendSome(dir, chat, folder) {
   }
   const events = names.map((name) => readJson(path.join(folder, name)));
   const report = merge(events.filter(Boolean));
-  const { status, retryAfter } = await tell(dir, key, { chat, ...report })
+  const reason = events.find((e) => e?.reason)?.reason;
+  const { status, retryAfter } = await tell(dir, key, { chat, ...report }, undefined, reason)
     // Not reachable.
     .catch(() => ({ status: 503, retryAfter: 0 }));
   if (status >= 500 || status === 429) {

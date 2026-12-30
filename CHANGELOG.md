@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- Paired chats report the plugin version and whether they can start tasks automatically. Codex can explain when Windows, a missing queue or an unrecognised window prevents automatic starts.
+
 ## 0.3.5
 
 - The first prompt now explains why a chat needs a manual start and what to do next. On Windows, Codex users can write “check Teamies” or run Codex in Ubuntu under WSL.

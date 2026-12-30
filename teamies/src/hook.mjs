@@ -12,7 +12,8 @@ import { clearPermission } from "./permission.mjs";
 import { takeTitle } from "./helper-title.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
-import { forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
+import { manualReason } from "./wake.mjs";
+import { tell, forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatDir,
   readJson,
@@ -62,7 +63,7 @@ async function connectAnswered(dir, chat, event) {
     keyConnected(dir, key.key);
     // Teamies ends a key that nothing has used within a day, and in many
     // chats no waiting program runs. So it is used now, with an empty report.
-    note(dir, chat, {});
+    note(dir, chat, { reason: readJson(path.join(chatDir(dir, chat), "manual")) });
     return flush(dir, chat, 0);
   }
   // Claude Code may put words of its own around an error.
@@ -84,6 +85,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
   const signal = prompt ? AbortSignal.timeout(4_100) : undefined;
   let recovered;
   // A key from another open chat does not prove this one has a connector.
+  const manual = path.join(chatDir(dir, chat), "manual");
   const missing = path.join(chatDir(dir, chat), "no-connector");
   if (event.hook_event_name !== "SessionStart" && fs.existsSync(missing)) {
     if (event.agent_id || !prompt) {
@@ -124,7 +126,15 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (!event.agent_id) fs.rmSync(missing, { force: true });
       const key = keyFor(dir, origin);
       if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
-      if (app === "codex") await startWaiter(dir, chat, event, startup);
+      if (app === "codex") {
+        const reason = manualReason(await startWaiter(dir, chat, event, startup));
+        if (!key.connected) writeJson(manual, reason ?? null);
+        // No waiter will call for this chat. The first pairing already
+        // includes the reason, so only a returning chat needs this report.
+        else if (reason && !startup.aborted) {
+          await tell(dir, key, { chat }, 1_000, reason).catch(() => {});
+        }
+      }
       return offerAtStart(dir, chat, key);
     }
     case "UserPromptSubmit": {
@@ -141,7 +151,10 @@ export async function handle(event, { app, dir, address, pid, record }) {
         : await startWaiter(dir, chat, event, signal).catch(() => undefined);
       await clearing;
       // A slow queue probe does not prevent pairing with the connector.
-      if (key && !key.connected) return offerAtPrompt(dir, chat, key, recovered);
+      if (key && !key.connected) {
+        if (app === "codex" && status) writeJson(manual, manualReason(status) ?? null);
+        return offerAtPrompt(dir, chat, key, recovered);
+      }
       if (signal.aborted) return null;
       return promptContext(dir, key, chat, status, deadline);
     }

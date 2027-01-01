@@ -55,7 +55,7 @@ test("isn't said for a helper, a reminder of ours or a command", async () => {
   await writes("yes", { agent_id: "a1" });
   for (const prompt of ["Teamies: call check_messages.", " \n", "<task-notification>done</task-notification>", "/compact", undefined]) await writes(prompt);
   assert.deepEqual(wrote(), []);
-  await writes("yes");
+  await writes("<ide_opened_file>a.ts</ide_opened_file>\nyes");
   assert.equal(wrote().length, 1);
 });
 

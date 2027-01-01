@@ -19,8 +19,14 @@ export function waitsHere(dir, chat, work, waits) {
   else remove(file);
 }
 
-/** Not a reminder of ours, a notice of the app or a command for it. */
-const isTyped = (prompt) => typeof prompt === "string" && /^\s*(?!Teamies:|[<\/])\S/.test(prompt);
+/**
+ * Not a reminder of ours, a notice of the app or a command for it. An editor
+ * puts the open file before what somebody wrote, and a pasted text has a line
+ * around it. No app says where a prompt is from, so a scheduled or queued one
+ * counts as well: it only takes the question away, and is no yes.
+ */
+const isTyped = (prompt) =>
+  typeof prompt === "string" && /^\s*(?:<(?:ide_|pasted_content)|(?!Teamies:|[<\/])\S)/.test(prompt);
 
 export async function personWrote(dir, chat, prompt) {
   const folder = chatDir(dir, chat);

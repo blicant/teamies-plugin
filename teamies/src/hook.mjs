@@ -11,6 +11,7 @@ import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { takeTitle } from "./helper-title.mjs";
+import { personWrote, waitsHere } from "./answer-here.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
 import { codexAddress, isCodexMissing, startWaiter } from "./codex.mjs";
 import { manualReason } from "./wake.mjs";
@@ -156,7 +157,10 @@ export async function handle(event, { app, dir, address, pid, record }) {
       // Codex says this of a helper too, with the chat's own id.
       if (event.agent_id) return null;
       if (signal.aborted) return null;
-      const clearing = clearPermission(dir, chat, deadline).catch(() => {});
+      const clearing = Promise.all([
+        clearPermission(dir, chat, deadline),
+        personWrote(dir, chat, event.prompt),
+      ]).catch(() => {});
       newTurn(dir, chat);
       setTurn(dir, chat, "busy");
       if (app === "codex") pickup(dir, chat, event.prompt);
@@ -213,7 +217,9 @@ export async function handle(event, { app, dir, address, pid, record }) {
       const work = result?.work?.sessionId;
       if (typeof work !== "string" || !/^[a-f0-9]{24}$/.test(work)) return null;
       if (record) {
-        const waiting = result.openQuestions || result.work.blocked || result.stopRequested;
+        const asked = result.forPlugin?.waits === true;
+        if (tool === "start_work" || tool === "finish_work") waitsHere(dir, chat, work, asked);
+        const waiting = asked || result.openQuestions || result.work.blocked || result.stopRequested;
         recordWork(dir, chat, tool, work, waiting, event.tool_input?.taskId);
         if (tool === "finish_work") forgetStart(dir, chat, work);
         if (tool !== "start_work") return null;

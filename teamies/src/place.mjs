@@ -68,16 +68,16 @@ async function lookUp(levels) {
     }
     if (!repository) {
       const found = await repositoryAt(at);
-      // A name only ssh knows could be any of the places.
-      if (found?.addresses.some(isNickname)) return null;
       if (found) {
         const names = [...new Set(found.addresses.map(repositoryName).filter(Boolean))];
-        repository = { root: at, home: found.home, main: found.main, names };
+        // A name only ssh knows could be any repository on a server.
+        const unread = found.addresses.some(isNickname);
+        repository = { root: at, home: found.home, main: found.main, names, unread, isOnServer: unread || names.length > 0 };
       }
     }
     if (!refused && !top && !own && !repository && (await isTop(at))) top = at;
     // What is above a repository on a server says nothing about it.
-    if (repository?.names.length) break;
+    if (repository?.isOnServer) break;
   }
   return { own, top, repository };
 }
@@ -90,7 +90,7 @@ const canWrite = (folder) => fs.access(folder, constants.W_OK).then(() => true, 
  * server, or nobody's project.
  */
 async function folderOf({ own, top, repository }, levels, shared, special) {
-  if (!own && repository?.names.length) return null;
+  if (!own && repository?.isOnServer) return null;
   const root = own?.root ?? repository?.root ?? top ?? levels[0].folder;
   if (levels.find((one) => one.folder === root)?.refused !== false) return null;
   const name = cleanName(path.basename(root));
@@ -131,8 +131,9 @@ async function folderOf({ own, top, repository }, levels, shared, special) {
 /**
  * What to say about the window that is open in `folder`: `window`, the salt
  * alone when that is no place, `repository`, the name of the main one when
- * that is clear, and `folder`, for Teamies alone. Null: say nothing, because
- * reading failed or a remote has a name only ssh or git knows.
+ * that is clear, and `folder`, for Teamies alone. A remote whose name only
+ * ssh knows is said as `~` at the end, and never which one. Null: say
+ * nothing, because reading failed.
  */
 export async function placeOf(folder, store = storeDir(), { special } = {}) {
   if (typeof folder !== "string" || !path.isAbsolute(folder) || isRemotePath(folder)) return null;
@@ -142,7 +143,6 @@ export async function placeOf(folder, store = storeDir(), { special } = {}) {
     const known = special ?? (await specialFolders(store));
     const levels = await levelsOf(real, known);
     const found = await lookUp(levels);
-    if (!found) return null;
     // A whole drive is nobody's project, also one that stands for a folder.
     const isDrive = path.resolve(folder) === path.parse(path.resolve(folder)).root;
     // Without our own folder on this disk there are repositories only.
@@ -157,9 +157,11 @@ export async function placeOf(folder, store = storeDir(), { special } = {}) {
     const marks = names.slice(0, MARKS_MAX).map((name) => markOf(salt, name));
     // Teamies takes a name only with its code beside it. A file was chosen by
     // somebody, so the repository isn't suggested then.
-    const named = !place && names.slice(0, MARKS_MAX).includes(main) && isName(main);
+    const unread = found.repository?.unread === true;
+    // Nor while a remote can't be read: that one could be the right one.
+    const named = !place && !unread && names.slice(0, MARKS_MAX).includes(main) && isName(main);
     return {
-      window: [salt, ...marks].join("."),
+      window: [salt, ...marks].join(".") + (unread ? "~" : ""),
       repository: named ? main : null,
       folder: place && { root: place.root, id: place.own, ids: place.ids, file: place.file, name: place.name },
     };

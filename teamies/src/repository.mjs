@@ -3,8 +3,11 @@
 // test/repository-examples.json is the same there.
 import { createHmac } from "node:crypto";
 
-/** The only forms in which a window is ever said (place.mjs). */
-export const WINDOW = /^[\w-]{16}(?:\.[\w-]{12}){0,5}$/;
+/**
+ * The only form in which a window is ever said (place.mjs). `~` at its end:
+ * there is a remote, too, that only the person's own ssh settings know.
+ */
+export const WINDOW = /^[\w-]{16}(?:\.[\w-]{12}){0,5}~?$/;
 /** host/owner/name in plain characters: the AI reads it, and then a person. */
 const NAME =
   /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?:\/(?!\.{1,2}(?:\/|$))[a-z0-9_.][a-z0-9_.-]*){2,}$/;

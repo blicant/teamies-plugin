@@ -169,6 +169,21 @@ test("a repository on a server is the place, and a file beside it joins it", asy
   assert.deepEqual([nested.repository, nested.folder], [SITE, null]);
 });
 
+test("a file beside a remote only ssh knows is a place like others", async () => {
+  const dock = folder("DockGame");
+  cloned(dock, "git@github.com-work:northline/dock.git");
+  const before = await placeOf(dock);
+  assert.match(before.window, /^[\w-]{16}~$/);
+  // Nothing is offered: that remote could be a project's repository.
+  assert.deepEqual([before.repository, before.folder], [null, null]);
+  put(dock, textOf(ID));
+  const after = await placeOf(folder("DockGame", "Source"));
+  assert.ok(after.window.endsWith("~"));
+  assert.equal(after.folder.id, ID);
+  const [salt, mark] = after.window.slice(0, -1).split(".");
+  assert.equal(mark, markOf(salt, `folder:${ID}`));
+});
+
 test("anything but our own file counts as none, and is never written over", async () => {
   const bad = {
     broken: '{ "version": 1, "place": ',

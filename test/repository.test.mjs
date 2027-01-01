@@ -140,7 +140,12 @@ test("says that there is no repository, or nothing when it can't tell", async ()
   assert.match(await codeOf(repository("local", { origin: plain })), /^[\w-]{16}$/);
   // Only ssh knows which server this is.
   const work = repository("work", { origin: "git@github.com-work:northline/site.git" });
-  assert.equal(await codeOf(work), null);
+  assert.match(await codeOf(work), /^[\w-]{16}~$/);
+  // What can be read beside it is said as ever, and nothing is suggested.
+  git(work, "remote", "add", "upstream", "https://github.com/northline/website");
+  const both = await placeOf(work);
+  assert.match(both.window, /^[\w-]{16}\.[\w-]{12}~$/);
+  assert.deepEqual([both.repository, both.folder], [null, null]);
   // Its settings are in another file, or gone.
   const included = repository("included");
   fs.appendFileSync(path.join(included, ".git", "config"), "[include]\n\tpath = ../more\n");

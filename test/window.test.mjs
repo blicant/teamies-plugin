@@ -12,13 +12,14 @@ import { fileURLToPath } from "node:url";
 import "./own-places.mjs";
 import { markOf } from "../teamies/src/repository.mjs";
 import { chatDir, keyConnected, keyFor } from "../teamies/src/state.mjs";
+import { status } from "../teamies/src/status.mjs";
 import { TIMES, startWaiting } from "../teamies/src/wait.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const HOOK = fileURLToPath(new URL("../teamies/src/hook.mjs", import.meta.url));
 const CHAT = "55555555-aaaa-bbbb-cccc-666666666666";
 const NAME = / Teamies plugin repository name: "([^"]*)"/;
-const VALUE = /window value: "([\w-]{16}(?:\.[\w-]{12})*)"/;
+const VALUE = /window value: "([\w-]{16}(?:\.[\w-]{12})*~?)"/;
 
 let teamies, dir, project, program;
 beforeEach(async () => {
@@ -97,12 +98,36 @@ test("the name goes to the AI alone, and no address, folder or branch to anybody
   assert.equal(files.filter((text) => text.includes("northline")).length, 1);
 });
 
-test("a folder without git says so, one that can't be read says nothing", async () => {
+test("a folder without git says so, and one with a remote only ssh knows says that alone", async () => {
   connected();
   const { additionalContext } = await hook(START);
   assert.match(VALUE.exec(additionalContext)[1], /^[\w-]{16}$/);
   assert.doesNotMatch(additionalContext, NAME);
   cloned("git@github.com-work:northline/site.git");
+  const unread = (await hook(START)).additionalContext;
+  const [, value] = VALUE.exec(unread);
+  assert.match(value, /^[\w-]{16}~$/);
+  assert.doesNotMatch(unread, NAME);
+  // The same for both, unchanged, and after a compaction as well.
+  wait();
+  await until(() => teamies.asked().length, "a question");
+  assert.equal(teamies.asked()[0].window, value);
+  assert.equal(VALUE.exec((await hook({ ...START, source: "compact" })).additionalContext)[1], value);
+  // Which remote it is, nobody hears: not the AI, Teamies or a person who
+  // looks with status.mjs, and nothing is kept of it.
+  const kept = fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+  const text = status(dir).join("\n");
+  assert.match(text, /a remote the plugin can’t read/);
+  const all = [unread, JSON.stringify(teamies.calls), text, ...kept].join("\n");
+  for (const word of ["github.com-work", "northline", "-work"]) assert.ok(!all.includes(word), word);
+});
+
+test("a repository that can't be read says nothing", async () => {
+  connected();
+  fs.writeFileSync(path.join(project, ".git"), "gitdir: /nowhere/at/all\n");
   assert.equal(await hook(START), null);
   wait();
   await until(() => teamies.asked().length, "a question");

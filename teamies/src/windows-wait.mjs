@@ -14,8 +14,8 @@ import { isOnlyWindow, readList, watchWindow } from "./windows-window.mjs";
 
 export const TIMES = {
   beat: 30_000,
-  /** The hook writes this program's number down right after its start. */
-  noted: 1_000,
+  /** The hook writes this program's number down soon after its start. */
+  noted: 3_000,
   /** "codex exec" ends right after its turn. A window is still there. */
   settle: 10_000,
   look: 1_000,
@@ -108,7 +108,7 @@ export function stayWith({ dir, chat, window, server, wanted, say, begin, gone, 
       begun = true;
       begin({ say: sayIfSure, sure: () => sure, heardBack: (status, on) => note({ status, on }) });
     }
-  }, Math.min(times.look, times.noted));
+  }, times.look);
   look();
   process.once("exit", () => watcher.stop());
 

@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commandLine, findCodex, powershellPath, safeEnv, scriptIn, searchFolders } from "../teamies/src/windows-command.mjs";
+import { commandLine, findCodex, safeEnv, scriptIn, searchFolders } from "../teamies/src/windows-command.mjs";
+import { literal, plainEnv, powershellPath, quoted } from "../teamies/src/windows-powershell.mjs";
 
 const HOME = "C:\\Users\\Example Person";
 const NPM = `${HOME}\\AppData\\Roaming\\npm`;
@@ -73,4 +74,13 @@ test("PowerShell is started by its full path", () => {
   assert.equal(powershellPath({ SystemRoot: "D:\\Windows" }), "D:\\Windows" + end);
   assert.equal(powershellPath({ SystemRoot: "here" }), "C:\\Windows" + end);
   assert.equal(powershellPath({}), "C:\\Windows" + end);
+});
+
+test("words for a program keep their spaces, quotes and signs", () => {
+  assert.equal(quoted("C:\\First Last\\it's"), "\"C:\\First Last\\it's\"");
+  assert.throws(() => quoted('a"b'));
+  assert.throws(() => quoted("C:\\folder\\"));
+  // PowerShell takes each of these for the end of its text.
+  assert.equal(literal("it's ‘x’ ‚y‛ $(z)"), "'it''s ‘‘x’’ ‚‚y‛‛ $(z)'");
+  assert.deepEqual(plainEnv({ PSModulePath: "x", A: "1" }), { A: "1" });
 });

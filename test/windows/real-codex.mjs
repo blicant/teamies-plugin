@@ -137,6 +137,11 @@ const show = async (title) => {
   }
 };
 
+for (const time of ["first", "second"]) {
+  const from = performance.now();
+  const size = await readList({ timeout: 60_000 }).then((rows) => rows.size);
+  say(`the ${time} list of programs: ${Math.round(performance.now() - from)} ms, ${size} programs`);
+}
 const before = new Set([...(await readList()).values()].map(windowName));
 openCodex("first words");
 let failed;
@@ -168,7 +173,9 @@ try {
 }
 await sleep(2_000);
 const names = /^(node|codex|cmd|powershell|windowsterminal)\.exe$/;
-const left = [...(await readList()).values()].filter((row) => names.test(row.name) && !before.has(windowName(row)));
+const left = [...(await readList()).values()]
+  // Not the program that makes this very list.
+  .filter((row) => names.test(row.name) && !before.has(windowName(row)) && row.parent !== process.pid);
 say(`left: ${left.map((row) => family.get(windowName(row)) ?? `${row.name}, new`).join("; ") || "nothing"}`);
 const servers = ["daemon", "daemon-updater"].map((name) => readJson(path.join(home, "app-server-daemon", `${name}.pid`))?.pid);
 // Codex' own server goes on by design. Nothing else may.

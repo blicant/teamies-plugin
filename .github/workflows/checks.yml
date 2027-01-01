@@ -45,7 +45,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      - run: node --test 'test/*.test.mjs'
+      # The limit is only for a test that hangs.
+      - run: node --test --test-timeout=180000 'test/*.test.mjs'
 
   real-codex:
     name: Real Codex on Windows (${{ matrix.as }})

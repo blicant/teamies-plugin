@@ -1,13 +1,13 @@
 // The start of the waiting program on Windows. Which window the chat has is
 // looked up when the chat starts, and noted in the chat's own folder with the
 // reason when nothing can start by itself (status.mjs shows it).
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 import { remove } from "./files.mjs";
 import { chatDir, chatOfWindow, listFiles, readJson, startApp, writeJson } from "./state.mjs";
 import { findCodex, safeEnv } from "./windows-command.mjs";
+import { startAlone } from "./windows-powershell.mjs";
 import { chooseWindow, isUnderServer, near, readList, recordedServers, windowName } from "./windows-window.mjs";
 
 export const startFile = (dir, chat) => path.join(chatDir(dir, chat), "start.json");
@@ -78,19 +78,13 @@ export async function startOnWindows(dir, chat, event, signal, { hasQueue, progr
   // The only window shows the chat its person writes in. The program of the
   // one before sees that it lost the window, and ends.
   if (chatOfWindow(dir, start.window) !== chat) startApp(dir, start.window, chat);
-  const child = spawn(process.execPath, [program, dir, "codex", chat, start.window, start.server], {
-    cwd: dir,
-    // On its own it outlives the hook. It has no console then, so whatever it
-    // starts must say that it wants none that shows.
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    env: safeEnv(process.env, event.cwd),
-  });
-  child.on("error", () => {});
-  if (child.pid) writeJson(waiterFile(dir, chat), { pid: child.pid, at: Date.now() });
-  child.unref();
-  return child.pid ? "ready" : undefined;
+  const words = [program, dir, "codex", chat, start.window, start.server];
+  const pid = await startAlone(process.execPath, words, {
+    cwd: dir, signal, env: safeEnv(process.env, event.cwd),
+  }).catch(() => null);
+  if (!pid) return undefined;
+  writeJson(waiterFile(dir, chat), { pid, at: Date.now() });
+  return "ready";
 }
 
 /** A chat that waits already, and a second window has opened since. */

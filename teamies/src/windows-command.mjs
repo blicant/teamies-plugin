@@ -20,10 +20,8 @@ function within(place, folder) {
   return way === "" || (way !== ".." && !way.startsWith("..\\") && !win32.isAbsolute(way));
 }
 
-const systemFolder = (env) =>
+export const systemFolder = (env) =>
   folderOnDisk.test(env.SystemRoot ?? "") ? env.SystemRoot : "C:\\Windows";
-export const powershellPath = (env = process.env) =>
-  win32.join(systemFolder(env), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const promptPath = (env) => win32.join(systemFolder(env), "System32", "cmd.exe");
 
 /**

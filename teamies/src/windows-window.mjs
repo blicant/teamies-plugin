@@ -10,18 +10,16 @@
 // windows, unless Codex was started with --no-daemon or as administrator. Then
 // nothing leads from a hook to its window. So for now a window is certain only
 // while it is the only one that is open, however it was started.
-import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { powershellPath } from "./windows-command.mjs";
+import { FROM, openPowershell, powershell } from "./windows-powershell.mjs";
 
-const SHELL = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"];
 const FIELDS = "ProcessId,ParentProcessId,Name,CreationDate";
 // Written for PowerShell 5, which every Windows has. No method is called, so
 // it also works where a company allows only the simple language.
-const ROWS = `foreach($p in Get-WmiObject -Query 'select ${FIELDS} from Win32_Process'){"$($p.ProcessId) $($p.ParentProcessId) $($p.CreationDate) $($p.Name)"}`;
+const ROWS = `foreach($p in ${FROM}\\Get-WmiObject -Query 'select ${FIELDS} from Win32_Process'){"$($p.ProcessId) $($p.ParentProcessId) $($p.CreationDate) $($p.Name)"}`;
 const LIST = `$ErrorActionPreference='Stop'; ${ROWS}; 'end'`;
 
 /** Windows' own way to write a time, in microseconds since 1970. */
@@ -46,16 +44,10 @@ export function parseList(text) {
   return rows.size ? rows : null;
 }
 
-export function readList({ signal, timeout = 8_000, env = process.env } = {}) {
-  return new Promise((resolve, reject) => {
-    execFile(powershellPath(env), [...SHELL, LIST], {
-      cwd: os.homedir(), timeout, signal, windowsHide: true, maxBuffer: 2 ** 22,
-    }, (error, stdout) => {
-      const rows = error ? null : parseList(stdout);
-      if (rows) resolve(rows);
-      else reject(error ?? new Error("Incomplete list"));
-    });
-  });
+export async function readList(options) {
+  const rows = parseList(await powershell(LIST, options));
+  if (!rows) throw new Error("Incomplete list");
+  return rows;
 }
 
 const CODEX = "codex.exe";
@@ -181,15 +173,15 @@ const partsOf = (window) => {
  * because a second Codex makes the first one uncertain.
  */
 const watchScript = (pid, self, every) => `$ErrorActionPreference='Stop'
-$w=Get-Process -Id ${pid}; $null=$w.Handle
-$me=Get-Process -Id ${self}; $null=$me.Handle
-$i=Get-WmiObject -Query 'select Name,CreationDate from Win32_Process where ProcessId=${pid}'
+$w=${FROM}\\Get-Process -Id ${pid}; $null=$w.Handle
+$me=${FROM}\\Get-Process -Id ${self}; $null=$me.Handle
+$i=${FROM}\\Get-WmiObject -Query 'select Name,CreationDate from Win32_Process where ProcessId=${pid}'
 "is $($i.CreationDate) $($i.Name)"
 $n=0
 while(-not $w.HasExited){
 if($n % ${every} -eq 0){ 'list'; ${ROWS}; 'end' }
 $n++
-Wait-Process -InputObject $w -Timeout 5 -ErrorAction SilentlyContinue
+${FROM}\\Wait-Process -InputObject $w -Timeout 5 -ErrorAction SilentlyContinue
 if($me.HasExited){ exit }
 }
 "ended $($w.ExitCode)"`;
@@ -199,11 +191,9 @@ if($me.HasExited){ exit }
  * `listed(rows)` with each list once it is certainly this window, and
  * `lost()` when the look itself ended.
  */
-export function watchWindow(window, { listed, closed, lost }, { env = process.env, every = 6 } = {}) {
+export function watchWindow(window, { listed, closed, lost }, { every = 6 } = {}) {
   const { pid, started } = partsOf(window);
-  const child = spawn(powershellPath(env), [...SHELL, watchScript(pid, process.pid, every)], {
-    cwd: os.homedir(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true,
-  });
+  const child = openPowershell(watchScript(pid, process.pid, every));
   let text = "";
   let known = false;
   let list = null;

@@ -126,6 +126,8 @@ test("the waiting program gives a new chat's hook a moment, and then asks", asyn
   await until(() => teamies.asked().length, "a question");
   assert.equal(teamies.asked()[0].window, "A".repeat(16));
   program.stop();
+  // A question that was on its way still arrives.
+  await sleep(200);
   teamies.calls.length = 0;
   fs.rmSync(path.join(chatDir(dir, CHAT), "window.json"));
   wait({ window: 100 });

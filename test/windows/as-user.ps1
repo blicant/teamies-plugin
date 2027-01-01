@@ -15,7 +15,7 @@ Copy-Item -Recurse $codex "$work\npm"
 icacls $work /grant 'ordinary:(OI)(CI)F' /T /Q | Out-Null
 Set-Content "$work\run.cmd" @"
 @echo off
-set PATH=$work\node;$work\npm;%SystemRoot%\System32
+set PATH=$work\node;$work\npm;%SystemRoot%\System32;%SystemRoot%\System32\WindowsPowerShell\v1.0
 set USERPROFILE=$work\person
 set APPDATA=$work\person\AppData\Roaming
 set LOCALAPPDATA=$work\person\AppData\Local

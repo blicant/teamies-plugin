@@ -6,6 +6,7 @@ import path from "node:path";
 import { call } from "./api.mjs";
 import { wake } from "./codex.mjs";
 import { chatDir, listFiles, readJson, shortHash, writeJson, writeNewJson } from "./state.mjs";
+import { windowFor } from "./window-note.mjs";
 
 const prefix = (key) => "closing-" + shortHash(key.key) + "-";
 const marker = (dir, key) => path.join(dir, "restart-" + shortHash(key.key));
@@ -53,7 +54,7 @@ export async function onPrompt(dir, key, chat, deadline = Infinity) {
   if (!pending || Date.now() - pending.at >= day) return;
   const remaining = Math.min(1_500, Math.floor(deadline - performance.now()));
   if (remaining < 250) return;
-  const response = await call(key, "waiting", { chat, resume: true }, remaining);
+  const response = await call(key, "waiting", { chat, resume: true }, remaining, undefined, windowFor(dir, chat));
   if (response.status !== 200) return;
   fs.rmSync(file, { force: true });
   const kind = response.body?.waiting;

@@ -81,7 +81,9 @@ test("no address of a Teamies in any file", () => {
   // Pages people may read, and names nobody owns.
   const known =
     /^(\w+:\w+@)?(github\.com|agent-plugins\.org|www\.apache\.org|127\.0\.0\.1|[\w.]*example(\.com)?|<)/;
-  for (const file of files.filter((name) => !name.endsWith(".png"))) {
+  // Every way to write a repository's address, with made-up names.
+  const examples = path.join("test", "repository-examples.json");
+  for (const file of files.filter((name) => !name.endsWith(".png") && name !== examples)) {
     for (const [, host] of text(file).matchAll(/(?:https?|wss?):\/\/([^\s/"'`)$]+)/g)) {
       assert.match(host, known, `${file}: ${host}`);
     }

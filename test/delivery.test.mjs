@@ -13,7 +13,7 @@ import { LINES, TIMES, startWaiting } from "../teamies/src/wait.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const chat = "29f2b134-27ce-74d1-a160-640e2481986c";
-const times = { ...TIMES, beat: 50, pong: 200, begin: 80, retryFrom: 35, retryTo: 100 };
+const times = { ...TIMES, window: 0, beat: 50, pong: 200, begin: 80, retryFrom: 35, retryTo: 100 };
 const tool = { session_id: chat, hook_event_name: "PostToolUse" };
 let dir, server, lines, program;
 

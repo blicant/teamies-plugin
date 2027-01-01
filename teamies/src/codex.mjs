@@ -21,10 +21,10 @@ import {
 const run = promisify(execFile);
 const windows = process.platform === "win32";
 export const SENTENCE =
-  "Teamies: call next_task with resume false. Follow begin. If next is null, stop.";
+  "Teamies: call next_task with resume false, and your window value if you have one. Follow begin. If next is null, stop.";
 export const wake = (kind) => {
   if (kind === "task") return SENTENCE;
-  if (kind === "resume") return "Teamies: call next_task with resume true. Follow begin. If next is null, stop.";
+  if (kind === "resume") return "Teamies: call next_task with resume true, and your window value if you have one. Follow begin. If next is null, stop.";
   if (kind === "legacy") return "Teamies: something waits for you. Call next_task or check_messages.";
   return "Teamies: call check_messages.";
 };

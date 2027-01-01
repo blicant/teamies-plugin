@@ -2,11 +2,14 @@
 // else, and never prints or logs the key.
 import { pluginHeader } from "./wake.mjs";
 
-export async function call({ origin, key }, name, body, timeout = 15_000, reason) {
+export async function call({ origin, key }, name, body, timeout = 15_000, reason, window) {
   const response = await fetch(`${origin}/api/v1/ai-helper/${name}`, {
     method: "POST",
     headers: {
       ...pluginHeader(name, reason),
+      // Which repository the chat is open in (repository.mjs). A header,
+      // because a server from before it refuses a field it doesn't know.
+      ...(window ? { "x-teamies-window": window } : {}),
       authorization: `Bearer ${key}`,
       "content-type": "application/json",
     },

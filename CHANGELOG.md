@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Working on several products with one agent: where a project’s setup in Teamies names a repository, a task starts by itself only in a window that is open in that repository. Starting a task by its number or link works in any window.
+- For this the plugin reads the remotes in Git’s settings files when a chat starts. It sends only a code for each one, never an address, a path or a branch, and never starts a program in your project.
+
 ## 0.3.6
 
 - Paired chats report the plugin version and whether they can start tasks automatically. Codex can explain when Windows, a missing queue or an unrecognised window prevents automatic starts.

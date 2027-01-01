@@ -32,14 +32,15 @@ import {
   readKey,
   startApp,
 } from "./state.mjs";
+import { windowSoon } from "./window-note.mjs";
 
 export const LEGACY = "Teamies: a task waits for you. Call next_task and follow its begin.";
 const PROTOCOL = "teamies.agent.v1";
 // A chat that nobody has written in yet hasn't seen the names of its tools.
 const FIND = "If you don't see that tool, search your tools for it.";
 export const LINES = {
-  resume: `Teamies: call next_task with resume true. Follow begin. If next is null, stop. ${FIND}`,
-  task: `Teamies: call next_task with resume false. Follow begin. If next is null, stop. ${FIND}`,
+  resume: `Teamies: call next_task with resume true, and your window value if you have one. Follow begin. If next is null, stop. ${FIND}`,
+  task: `Teamies: call next_task with resume false, and your window value if you have one. Follow begin. If next is null, stop. ${FIND}`,
   message: `Teamies: call check_messages. Follow each message’s handling instructions. ${FIND}`,
   answers: `Teamies: the person you work for answered your questions. Call check_messages. ${FIND}`,
 };
@@ -54,6 +55,8 @@ const TOO_MANY = 4429;
 
 const MINUTE = 60_000;
 export const TIMES = {
+  /** The hook of a new chat looks at its folder within this. */
+  window: 3_000,
   /** Is the line alive, is the app still there, did the turn end. */
   beat: 30_000,
   /** A dead line is noticed after this. */
@@ -103,6 +106,8 @@ export function startWaiting({
   let pong = 0;
   let timer = null;
   let asking = false;
+  /** The hook had its time to say which repository the chat is open in. */
+  let looked = false;
   let ended = false;
   let sending = false;
   let recover = true;
@@ -229,11 +234,14 @@ export function startWaiting({
       ? openedAt > 0 && now - openedAt >= times.renew
       : now >= noLineBefore;
     try {
-      let answer = await call(key, "waiting", { chat, pass, ...(recover ? { resume: true } : {}) });
+      const window = await windowSoon(dir, chat, looked ? 0 : times.window);
+      looked = true;
+      const question = (body) => call(key, "waiting", { chat, pass, ...body }, undefined, undefined, window);
+      let answer = await question(recover ? { resume: true } : {});
       // A server from before recovery accepts only the old request.
       if (!ended && recover && answer.status === 400) {
         recover = false;
-        answer = await call(key, "waiting", { chat, pass });
+        answer = await question({});
       }
       if (ended) return;
       await heard(answer, key.key, pass);

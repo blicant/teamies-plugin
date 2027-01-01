@@ -18,6 +18,8 @@ const FAST = {
   pong: 60,
   retryFrom: 20,
   retryTo: 100,
+  // No hook runs here that would look at a folder.
+  window: 0,
 };
 
 let teamies, dir, lines, program;
@@ -170,7 +172,7 @@ test("holds no line while nothing starts by itself", async () => {
 
 test("uses a key as soon as Teamies knows it, not at the next regular look", async () => {
   keyFor(dir, teamies.origin);
-  start({ times: TIMES });
+  start({ times: { ...TIMES, window: 0 } });
   await sleep(100);
   const at = Date.now();
   connect();

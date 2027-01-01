@@ -42,7 +42,7 @@ export async function fakeTeamies() {
       const name = request.url.split("/").pop();
       const body = JSON.parse(text || "{}");
       const key = request.headers.authorization;
-      fake.calls.push({ name, body, key, plugin: request.headers["x-teamies-plugin"], at: Date.now() });
+      fake.calls.push({ name, body, key, plugin: request.headers["x-teamies-plugin"], window: request.headers["x-teamies-window"], at: Date.now() });
       if (name === "chat") {
         response.writeHead(fake.reported, fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {});
         return response.end();

@@ -13,6 +13,7 @@ import { takeTitle } from "./helper-title.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
 import { codexAddress, startWaiter } from "./codex.mjs";
 import { manualReason } from "./wake.mjs";
+import { noteWindow, noteWindowOnce, withWindow } from "./window-note.mjs";
 import { tell, forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatDir,
@@ -109,11 +110,16 @@ export async function handle(event, { app, dir, address, pid, record }) {
   }
   switch (event.hook_event_name) {
     case "SessionStart": {
-      // In the middle of a turn: nothing about the chat has changed.
-      if (event.agent_id || event.source === "compact") return null;
+      if (event.agent_id) return null;
+      // In the middle of a turn: nothing about the chat has changed, but the
+      // AI may have lost the note.
+      if (event.source === "compact") return readKey(dir) ? withWindow(dir, chat, null) : null;
       if (app === "claude" && !event.agent_id) newSession(dir, chat, id);
       setTurn(dir, chat, "idle");
       tidy(dir);
+      // Before anything that waits for the network: the waiting program of
+      // this chat asks as soon as it knows.
+      await noteWindow(dir, chat, event).catch(() => {});
       const startup = AbortSignal.timeout(13_000);
       const from = app === "codex" ? await codexAddress(startup) : address;
       const origin = originOf(from);
@@ -135,7 +141,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
           await tell(dir, key, { chat }, 1_000, reason).catch(() => {});
         }
       }
-      return offerAtStart(dir, chat, key);
+      return withWindow(dir, chat, offerAtStart(dir, chat, key));
     }
     case "UserPromptSubmit": {
       // Codex says this of a helper too, with the chat's own id.
@@ -145,6 +151,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       newTurn(dir, chat);
       setTurn(dir, chat, "busy");
       if (app === "codex") pickup(dir, chat, event.prompt);
+      await noteWindowOnce(dir, chat, event).catch(() => {});
       // Codex may take up an old chat again without a new start.
       const key = readKey(dir);
       const status = !key ? "connector" : app === "claude" ? "ready"

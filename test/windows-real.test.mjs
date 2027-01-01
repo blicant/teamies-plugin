@@ -129,7 +129,9 @@ function actor(folder, pid) {
     order,
     async hook(name, more = {}, { chat = CHAT, shell = "powershell", env } = {}) {
       const { hooks } = readJson(path.join(plugin, "hooks", "codex.json"));
-      const line = hooks[name].at(-1).hooks[0].commandWindows.replaceAll("${PLUGIN_ROOT}", plugin);
+      // Of several hooks after a tool, the one that notes the work.
+      const all = hooks[name].flatMap((group) => group.hooks.map((hook) => hook.commandWindows));
+      const line = (all.find((words) => words.endsWith(" record")) ?? all[0]).replaceAll("${PLUGIN_ROOT}", plugin);
       const file = order({
         shell, line,
         event: { hook_event_name: name, session_id: chat, cwd: path.join(dir, "project"), ...more },

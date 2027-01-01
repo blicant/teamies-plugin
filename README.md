@@ -34,7 +34,7 @@ The plugin checks terminal processes, their parent IDs, terminal names and worki
 - Remote control needs the server.
 - A chat that is open in one of these windows can only be read in a second one, until you close it in the first.
 
-Everything else is the same, and your chats are kept in the same place: `codex --no-daemon resume` continues any of them once it is closed elsewhere. With a single window there is no reason to use it.
+Your chats are kept in the same place: `codex --no-daemon resume` continues any of them once it is closed elsewhere. With a single window there is no reason to use it.
 
 The plugin never answers a permission question for you and never changes your settings. If your app asks before it uses a Teamies tool, a chat that began by itself waits there for you.
 

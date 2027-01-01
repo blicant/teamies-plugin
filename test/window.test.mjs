@@ -16,6 +16,7 @@ import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const HOOK = fileURLToPath(new URL("../teamies/src/hook.mjs", import.meta.url));
 const CHAT = "55555555-aaaa-bbbb-cccc-666666666666";
+const NAME = / Teamies plugin repository name: "([^"]*)"/;
 const VALUE = /window value: "([\w-]{16}(?:\.[\w-]{12})*)"/;
 
 let teamies, dir, project, program;
@@ -72,25 +73,34 @@ test("the AI and the waiting program say the same about the folder", async () =>
   assert.notEqual(VALUE.exec(next.additionalContext)[1], value);
 });
 
-test("no address, folder or branch is sent, told to the AI or kept", async () => {
+test("the name goes to the AI alone, and no address, folder or branch to anybody", async () => {
   cloned("https://sara:password1@github.com/northline/site.git");
+  execFileSync("git", ["symbolic-ref", "HEAD", "refs/heads/secret-branch"], { cwd: project });
   connected();
-  const note = JSON.stringify(await hook(START));
+  const { additionalContext } = await hook(START);
+  const [, name] = NAME.exec(additionalContext);
+  assert.equal(name, "github.com/northline/site");
+  const note = additionalContext.replace(NAME, "");
   wait();
   await until(() => teamies.asked().length, "a question");
   const files = fs
     .readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
-  const all = [note, JSON.stringify(teamies.calls), ...files].join("\n");
-  for (const word of ["sara", "password1", "northline", "github.com", "secret project", path.basename(project)])
+  const calls = JSON.stringify(teamies.calls);
+  const all = [note, calls, ...files].join("\n");
+  for (const word of ["sara", "password1", "secret-branch", "secret project", path.basename(project)])
     assert.ok(!all.includes(word), word);
+  // The plugin's own calls never have the name, and it is kept in one file.
+  for (const word of ["northline", "github.com"]) assert.ok(!(note + calls).includes(word), word);
+  assert.equal(files.filter((text) => text.includes("northline")).length, 1);
 });
 
 test("a folder without git says so, one that can't be read says nothing", async () => {
   connected();
   const { additionalContext } = await hook(START);
   assert.match(VALUE.exec(additionalContext)[1], /^[\w-]{16}$/);
+  assert.doesNotMatch(additionalContext, NAME);
   cloned("git@github.com-work:northline/site.git");
   assert.equal(await hook(START), null);
   wait();

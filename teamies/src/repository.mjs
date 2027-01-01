@@ -1,6 +1,7 @@
 // Which repository a chat's window is open in, said so that only a server
 // that knows the repository can recognise it: a random salt and, for each
-// git remote, a part of HMAC-SHA256(salt, host/owner/name).
+// git remote, a part of HMAC-SHA256(salt, host/owner/name). And the name of
+// one of them, which the AI passes on, so that a person can read it.
 //
 // Nobody has to trust the folder. Not even git is started there: this only
 // reads the small text files git keeps, so nothing in the project (a hook, a
@@ -14,8 +15,12 @@ import { fileURLToPath } from "node:url";
 
 import { isMain } from "./state.mjs";
 
-/** The only form in which any of this is ever said. */
+/** The only forms in which any of this is ever said. */
 export const WINDOW = /^[\w-]{16}(?:\.[\w-]{12}){0,5}$/;
+/** host/owner/name in plain characters: the AI reads it, and then a person. */
+const NAME =
+  /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?:\/(?!\.{1,2}(?:\/|$))[a-z0-9_.][a-z0-9_.-]*){2,}$/;
+export const isName = (text) => typeof text === "string" && text.length <= 190 && NAME.test(text);
 
 const URL_FORM =
   /^(?:https?|ssh|git|git\+ssh|ssh\+git):\/\/(?:[^/]*@)?([^/:@]+)(?::\d*)?\/(.+)$/i;
@@ -26,6 +31,7 @@ const SSH_FORM = /^(?:[^/@:\s]+@)?([^/@:\s]{2,}):(?!:|\/\/)(.+)$/;
 const HOSTS = {
   "www.github.com": "github.com",
   "ssh.github.com": "github.com",
+  "www.gitlab.com": "gitlab.com",
   "altssh.gitlab.com": "gitlab.com",
   "altssh.bitbucket.org": "bitbucket.org",
   "ssh.dev.azure.com": "dev.azure.com",
@@ -43,26 +49,54 @@ const parts = (address) => {
   return name ? { host: Object.hasOwn(HOSTS, name) ? HOSTS[name] : name, place } : null;
 };
 
+/** Always owner/name: what follows is one of its pages. */
+const TWO_PARTS = new Set(["github.com", "bitbucket.org"]);
+/** The first part of pages that belong to nobody: the servers keep them. */
+const NO_OWNER = new Map([
+  ["github.com", new Set([
+    "about", "apps", "codespaces", "collections", "enterprise", "explore", "features", "issues", "login",
+    "marketplace", "notifications", "organizations", "orgs", "pricing", "pulls", "search", "settings",
+    "sponsors", "stars", "topics", "trending", "users",
+  ])],
+  ["gitlab.com", new Set([
+    "-", "admin", "api", "dashboard", "explore", "groups", "help", "profile", "projects", "search", "users",
+  ])],
+]);
+/** Older GitLab links have no /-/ before these, and no project is called so. */
+const GITLAB_PAGES = new Set(["blame", "blob", "commits", "issues", "merge_requests", "raw", "tree", "wikis"]);
+
+/** Without the page a web link shows, or null: no repository's link. */
+function withoutPage(host, names) {
+  if (NO_OWNER.get(host)?.has(names[0])) return null;
+  if (TWO_PARTS.has(host)) return names.length < 2 ? null : names.slice(0, 2);
+  const old = host === "gitlab.com" ? names.findIndex((name, i) => i >= 2 && GITLAB_PAGES.has(name)) : -1;
+  const ends = [names.indexOf("-"), old].filter((at) => at > 0);
+  const own = ends.length ? names.slice(0, Math.min(...ends)) : names;
+  return host === "gitlab.com" && own.length < 2 ? null : own;
+}
+
 /**
  * One way to write a repository: host/owner/name in lower case, without .git,
- * port or sign-in details. Null: none on a server, such as a folder. Teamies
+ * port, page or sign-in details. Null: none on a server, such as a folder. Teamies
  * has the same rules; test/repository-examples.json is the same there.
  */
 export function repositoryName(address) {
   const { host, place } = parts(address) ?? {};
   if (!host || !HOST.test(host) || !isPublicHost(host)) return null;
-  const names = place
+  const written = place
     .toLowerCase()
     .replace(/[?#].*$/, "")
     .replace(/\/+$/, "")
-    .replace(/\.git$/, "")
     .split("/")
     .filter(Boolean);
   if (host === "dev.azure.com") {
-    if (names[0] === "v3") names.shift();
-    if (names.at(-2) === "_git") names.splice(-2, 1);
+    if (written[0] === "v3") written.shift();
+    if (written.at(-2) === "_git") written.splice(-2, 1);
   }
-  if (names.length === 0 || !names.every((name) => PART.test(name))) return null;
+  const names = withoutPage(host, written);
+  if (!names?.length) return null;
+  names.push(names.pop().replace(/\.git$/, ""));
+  if (!names.every((name) => PART.test(name))) return null;
   return [host, ...names].join("/");
 }
 
@@ -138,27 +172,52 @@ function plain(raw) {
   return text.slice(0, end);
 }
 
-/** The addresses of the remotes in git's settings, by remote, in order. */
-export function remotesIn(settings) {
-  const remotes = new Map();
-  let remote = null;
+/** Each value of this key in git's settings, with its section's name, in order. */
+function valuesIn(settings, kind, key) {
+  const found = [];
+  const wanted = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`, "i");
+  let name = null;
   // A line that ends with a backslash goes on in the next one.
   const lines = settings.replace(/\r\n/g, "\n").replace(/\\\n/g, "").split("\n");
   for (const line of lines) {
     let rest = line;
     const section = /^\s*\[\s*([\w.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]/.exec(line);
     if (section) {
-      const [all, kind, name] = section;
-      remote = kind.toLowerCase() === "remote" && name !== undefined ? name : null;
-      rest = line.slice(all.length);
+      name = section[1].toLowerCase() === kind ? (section[2] ?? null) : null;
+      rest = line.slice(section[0].length);
     }
-    const value = remote !== null && /^\s*url\s*=\s*(.*)$/i.exec(rest)?.[1];
-    if (value) remotes.set(remote, [...(remotes.get(remote) ?? []), plain(value)]);
+    const value = name !== null && wanted.exec(rest)?.[1];
+    if (value) found.push([name, plain(value)]);
+  }
+  return found;
+}
+
+/** The addresses of the remotes in git's settings, by remote, in order. */
+export function remotesIn(settings) {
+  const remotes = new Map();
+  for (const [name, address] of valuesIn(settings, "remote", "url")) {
+    remotes.set(name, [...(remotes.get(name) ?? []), address]);
   }
   return remotes;
 }
 
-/** The addresses of a folder's remotes; none for a folder without git. */
+/**
+ * The remote this folder's work goes with: the upstream of the branch in
+ * `head`, else origin. Null: that isn't clear, so nothing is suggested.
+ */
+export function mainRemote(settings, head, remotes) {
+  const branch = /^ref: refs\/heads\/(.+?)\s*$/.exec(head ?? "")?.[1];
+  const upstream = valuesIn(settings, "branch", "remote")
+    .filter(([name]) => branch && name.replace(/\\(.)/g, "$1") === branch)
+    .at(-1)?.[1];
+  // A dot is a branch of this same folder.
+  const name = upstream && upstream !== "." ? upstream : "origin";
+  return remotes.has(name) ? name : null;
+}
+
+const NO_REPOSITORY = { addresses: [], main: null };
+
+/** What git's settings say of a folder: all addresses, and the main one. */
 async function addressesOf(folder) {
   let at = path.resolve(folder);
   for (let i = 0; i < FOLDERS_MAX; i++) {
@@ -171,15 +230,18 @@ async function addressesOf(folder) {
       const remotes = remotesIn(settings);
       // They may be in a file these settings name, which we don't follow.
       if (!remotes.size && /^\s*\[\s*include/im.test(settings)) throw new Error("elsewhere");
-      // The two that matter most come first, should there be too many.
-      const first = ["origin", "upstream"].filter((name) => remotes.has(name));
-      return [...new Set([...first, ...remotes.keys()])].flatMap((name) => remotes.get(name));
+      // A worktree has a branch of its own.
+      const main = mainRemote(settings, await read(path.join(git, "HEAD")), remotes);
+      // The ones that matter most come first, should there be too many.
+      const first = [main, "origin", "upstream"].filter((name) => remotes.has(name));
+      const addresses = [...new Set([...first, ...remotes.keys()])].flatMap((name) => remotes.get(name));
+      return { addresses, main: remotes.get(main)?.[0] ?? null };
     }
     const above = path.dirname(at);
-    if (above === at) return [];
+    if (above === at) return NO_REPOSITORY;
     at = above;
   }
-  return [];
+  return NO_REPOSITORY;
 }
 
 /** What the salt and one repository make: the same in Teamies. */
@@ -187,21 +249,34 @@ export const markOf = (salt, name) =>
   createHmac("sha256", salt).update(name).digest("base64url").slice(0, 12);
 
 /**
- * What to say about the window that is open in `folder`; the salt alone when
- * there is no repository. Null: say nothing, because reading failed or a
+ * What to say about the window that is open in `folder`: `window`, the salt
+ * alone when there is no repository, and `repository`, the name of the main
+ * one when that is clear. Null: say nothing, because reading failed or a
  * remote has a name only ssh or git knows.
  */
-export async function codeOf(folder) {
+export async function placeOf(folder) {
   if (typeof folder !== "string" || !path.isAbsolute(folder) || isRemotePath(folder)) return null;
   try {
-    const addresses = await addressesOf(folder);
+    const { addresses, main } = await addressesOf(folder);
     if (addresses.some(isNickname)) return null;
-    const names = new Set(addresses.map(repositoryName).filter(Boolean));
+    const names = [...new Set(addresses.map(repositoryName).filter(Boolean))].slice(0, REMOTES_MAX);
     const salt = randomBytes(12).toString("base64url");
-    return [salt, ...[...names].slice(0, REMOTES_MAX).map((name) => markOf(salt, name))].join(".");
+    const window = [salt, ...names.map((name) => markOf(salt, name))].join(".");
+    const name = main && repositoryName(main);
+    // Teamies takes a name only with its code beside it.
+    return { window, repository: names.includes(name) && isName(name) ? name : null };
   } catch {
     return null;
   }
+}
+export const codeOf = async (folder) => (await placeOf(folder))?.window ?? null;
+
+/** What a program of ours said, or null for anything else. */
+function parsed(text) {
+  const [window, repository, ...more] = text.split(" ");
+  if (!WINDOW.test(window) || more.length) return null;
+  if (repository !== undefined && !isName(repository)) return null;
+  return { window, repository: repository ?? null };
 }
 
 /**
@@ -229,10 +304,11 @@ export function readWindow(dir, folder, limit = LIMIT_MS, program = fileURLToPat
     }, limit);
     child.stdout.on("data", (part) => (text += part));
     child.on("error", () => done(null));
-    child.on("close", () => done(WINDOW.test(text) ? text : null));
+    child.on("close", () => done(parsed(text)));
   });
 }
 
 if (isMain(import.meta.url)) {
-  process.stdout.write((await codeOf(process.argv[2])) ?? "");
+  const place = await placeOf(process.argv[2]);
+  process.stdout.write(place ? [place.window, place.repository].filter(Boolean).join(" ") : "");
 }

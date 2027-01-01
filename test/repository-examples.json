@@ -45,7 +45,32 @@
       "dev.azure.com/acme/shop/web"
     ],
     ["git@ssh.dev.azure.com:v3/acme/shop/web", "dev.azure.com/acme/shop/web"],
-    ["  https://github.com/northline/site  ", "github.com/northline/site"]
+    ["  https://github.com/northline/site  ", "github.com/northline/site"],
+    [
+      "https://github.com/northline/site/tree/main/src",
+      "github.com/northline/site"
+    ],
+    [
+      "https://github.com/Northline/Site/blob/main/README.md?plain=1#L3",
+      "github.com/northline/site"
+    ],
+    ["https://github.com/northline/site/issues", "github.com/northline/site"],
+    [
+      "https://github.com/northline/site/pull/12/files",
+      "github.com/northline/site"
+    ],
+    [
+      "https://www.gitlab.com/group/sub/app/-/tree/main/src",
+      "gitlab.com/group/sub/app"
+    ],
+    [
+      "https://gitlab.com/group/sub/app/-/merge_requests/7?tab=diffs",
+      "gitlab.com/group/sub/app"
+    ],
+    ["https://gitlab.com/group/app/-/blob/main/a.md", "gitlab.com/group/app"],
+    ["https://gitlab.com/group/app/issues/3", "gitlab.com/group/app"],
+    ["https://gitlab.com/group/app/merge_requests/3/", "gitlab.com/group/app"],
+    ["https://git.example.com/team/app/-/pipelines", "git.example.com/team/app"]
   ],
   "none": [
     "",
@@ -62,7 +87,13 @@
     "https://github.com/../site",
     "https:///northline/site",
     "ext::sh -c whoami",
-    "git@github.com:"
+    "git@github.com:",
+    "https://github.com/northline",
+    "https://github.com/settings/profile",
+    "https://github.com/orgs/northline/repositories",
+    "https://gitlab.com/group",
+    "https://gitlab.com/groups/northline/-/issues",
+    "https://gitlab.com/-/profile"
   ],
   "nicknames": [
     "git@github.com-work:northline/site.git",

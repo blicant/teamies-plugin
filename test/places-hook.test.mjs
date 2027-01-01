@@ -262,3 +262,48 @@ test("nothing is started when every Yes is done", async () => {
   }
   assert.deepEqual(fs.readdirSync(dock), []);
 });
+
+test("a file never appears without a Yes", async () => {
+  const space = path.join(base, "work", "SpaceGame");
+  fs.mkdirSync(space);
+  const everywhere = () =>
+    fs.readdirSync(base, { recursive: true }).map(String).filter((one) => path.basename(one).startsWith(FILE));
+  const day = async (why) => {
+    for (const cwd of [dock, space, path.join(base, "work"), base]) {
+      const at = { cwd };
+      await hook(START, at);
+      await hook({ hook_event_name: "UserPromptSubmit", prompt: "hello" }, at);
+      await hook(started(), { ...at, ...record });
+      await hook({ ...started(), tool_name: "mcp__teamies__next_task" }, { ...at, ...record });
+      await hook({ hook_event_name: "Stop" }, at);
+      await hook({ ...START, source: "compact" }, at);
+    }
+    await hook({ hook_event_name: "SessionEnd", reason: "other" });
+    assert.deepEqual(everywhere(), [], why);
+  };
+  await day("nobody said anything");
+  // Teamies says it only after a Yes, and for a folder this chat named. What
+  // isn't exactly that says nothing.
+  for (const said of [
+    "keep",
+    "folder",
+    `keep ${FIRST}`,
+    `keep ${FIRST}:1`,
+    `keep ${FIRST}:${FIRST}:1`,
+    `keep ${FIRST}:${FIRST}:1 ${"a1".repeat(16)}:${FIRST}:2`,
+    `KEEP ${FIRST}:${FIRST}:1`,
+  ]) {
+    teamies.keep = said;
+    await hook(START);
+    await hook(started(), record);
+    assert.deepEqual(everywhere(), [], said);
+  }
+  teamies.keep = null;
+  // The waiting program as well, which asks by itself.
+  waiter = spawn(process.execPath, [WAIT, dir], {
+    env: { ...env, CLAUDE_CODE_SESSION_ID: CHAT, CLAUDE_PID: String(process.pid) },
+    stdio: "ignore",
+  });
+  await until(() => teamies.asked().length, "a question");
+  assert.deepEqual(everywhere(), []);
+});

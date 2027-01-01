@@ -21,7 +21,7 @@ const SITE = "github.com/northline/website";
 
 let root, store, special;
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "teamies places ")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "teamies places ")));
   store = path.join(root, "store");
   special = { folders: [], temp: [], platform: process.platform, sure: true };
 });
@@ -227,8 +227,19 @@ test("one folder however it is reached", async () => {
   assert.deepEqual((await placeOf(link)).folder, (await placeOf(dock)).folder);
   assert.equal((await placeOf(path.join(dock, "..", "DockGame") + path.sep)).folder.id, id);
   if (!windows) return;
-  for (const way of [dock.toUpperCase(), dock.toLowerCase(), dock.replaceAll("\\", "/")])
+  const short = execFileSync("cmd", ["/d", "/c", `for %I in ("${dock}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).trim();
+  for (const way of [short, dock.toUpperCase(), dock.toLowerCase(), dock.replaceAll("\\", "/")])
     assert.equal((await placeOf(way)).folder.id, id, way);
+});
+
+test("a link that took the folder's place leads nothing elsewhere", async () => {
+  const dock = folder("DockGame");
+  const { id } = (await placeOf(dock)).folder;
+  const victim = folder("victim");
+  fs.rmdirSync(dock);
+  fs.symlinkSync(victim, dock, windows ? "junction" : undefined);
+  assert.equal(await keep(dock, `${id}:1`), null);
+  assert.deepEqual(fs.readdirSync(victim), []);
 });
 
 test("other letters, spaces and a long name", async () => {
@@ -372,6 +383,8 @@ test("knows them on each system", async () => {
   for (const one of ["/mnt/c/Work", "/mnt/c/Users/Sara/Documents/DockGame", "/srv/games"])
     assert.ok(!isRefused(one, linux), one);
 
+  // The rest reads a file as Linux has it.
+  if (windows) return;
   const home = folder("sara");
   fs.mkdirSync(path.join(home, ".config"));
   fs.writeFileSync(

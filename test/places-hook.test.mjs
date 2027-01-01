@@ -27,7 +27,7 @@ beforeEach(async () => {
   teamies = await fakeTeamies();
   // Not among the temporary folders, where nothing is a place. Its own home
   // and temporary folder, so that nobody's real ones count.
-  base = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".teamies-plugin-test-")));
+  base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".teamies-plugin-test-")));
   for (const name of ["home", "temp", "plugin data", "work/DockGame"]) fs.mkdirSync(path.join(base, name), { recursive: true });
   dir = path.join(base, "plugin data");
   dock = path.join(base, "work", "DockGame");

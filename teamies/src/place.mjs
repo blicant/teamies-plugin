@@ -33,11 +33,18 @@ const NAME_MAX = 60;
 /** As Teamies compares it: no repository can be called so. */
 const folderKey = (id) => `folder:${id}`;
 
+const bySystem = promisify(realpathOf.native);
+const byNode = promisify(realpathOf);
 /**
- * Node's own way, not the system's: that one turns a network drive into the
- * name of the other computer.
+ * One path for one folder, however it is reached: through a link, a short
+ * name such as SARAS~1, or other letters. Windows turns a network drive into
+ * the name of the other computer, which we leave alone, so there it stays as
+ * the drive.
  */
-const realpath = promisify(realpathOf);
+async function realpath(folder) {
+  const real = await bySystem(folder);
+  return isRemotePath(real) ? byNode(folder) : real;
+}
 
 /** One line, without control, invisible or direction-changing characters. */
 export function cleanName(raw) {
@@ -98,7 +105,8 @@ async function folderOf(found, folder, shared, special) {
   const root = own?.root ?? repository?.root ?? top ?? folder;
   if (isRefused(root, special)) return null;
   // A worktree belongs to the folder that has the repository.
-  const main = repository && path.basename(repository.git) === ".git" ? path.dirname(repository.git) : root;
+  const main = repository && path.basename(repository.git) === ".git"
+    ? await realpath(path.dirname(repository.git)) : root;
   const name = cleanName(path.basename(root));
   // Made only now: most computers never need it.
   const store = openStore(shared);
@@ -163,6 +171,9 @@ export const codeOf = async (...all) => (await placeOf(...all))?.window ?? null;
  */
 export async function keepPlace(root, tokens, shared = storeDir(), { special } = {}) {
   let outcome = null;
+  // It was looked at when the chat began. A link that stands there by now
+  // would lead to another folder.
+  if ((await realpath(root)) !== root) return null;
   const known = special ?? (await specialFolders(shared));
   const store = openStore(shared);
   for (const token of tokens) {

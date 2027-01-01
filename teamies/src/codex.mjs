@@ -18,7 +18,7 @@ import {
   writeJson,
 } from "./state.mjs";
 import { MISSING, findCodex, runCodex } from "./windows-command.mjs";
-import { startOnWindows, waiterIsFresh } from "./windows-start.mjs";
+import { hasItsWindow, isHeld, startOnWindows, waiterIsFresh } from "./windows-start.mjs";
 
 const run = promisify(execFile);
 const windows = process.platform === "win32";
@@ -83,7 +83,10 @@ export const waiterRuns = (dir, chat) => waiterRunsIn(chatDir(dir, chat));
 
 /** A fixed status for this chat. An inconclusive probe returns undefined. */
 export async function startWaiter(dir, chat, event, signal) {
-  if (waiterRuns(dir, chat)) return "ready";
+  if (waiterRuns(dir, chat)) {
+    if (!windows) return "ready";
+    if (hasItsWindow(dir, chat)) return isHeld(dir, chat) ? "several" : "ready";
+  }
   if (!THREAD.test(chat)) return "chat";
   if (windows) return startOnWindows(dir, chat, event, signal, { hasQueue, program: WAIT, waiterFile });
   const [supported, window] = await Promise.all([

@@ -5,7 +5,7 @@
 //     when something waits, and never ends while the chat is open.
 //   Codex: `node wait.mjs <data folder> codex <chat> <window>`, started by
 //     the hook (codex.mjs). `window` is the number of its program, on Windows
-//     with its start and a word on how it was found (windows-wait.mjs).
+//     with its start, and then the same of Codex' server (windows-wait.mjs).
 import fs from "node:fs";
 import { watchWindow } from "./window-exit.mjs";
 
@@ -96,7 +96,7 @@ export function startWaiting({
   appRuns = () => true,
   /** Whether the chat still wants this program. */
   wanted = () => true,
-  /** Whether that app is certainly the one it was: only Windows can doubt. */
+  /** Whether the app is certainly where this chat is: only Windows can doubt. */
   sure = () => true,
   /** Hears how the last call to Teamies went. */
   heardBack = () => {},
@@ -115,6 +115,8 @@ export function startWaiting({
   /** The hook had its time to say which repository the chat is open in. */
   let looked = false;
   let ended = false;
+  /** It wasn't sure for a while. */
+  let held = false;
   let sending = false;
   let recover = true;
   let retry = times.retryFrom;
@@ -225,6 +227,10 @@ export function startWaiting({
   async function ask() {
     if (ended) return;
     if (!appRuns() || !wanted()) return stop();
+    if (!sure()) {
+      held = true;
+      return drop();
+    }
     if (asking) {
       missed = true;
       return;
@@ -297,6 +303,15 @@ export function startWaiting({
   function check() {
     if (ended) return;
     if (!appRuns() || !wanted()) return void stop();
+    // Nothing is asked while nothing could start: another computer may.
+    if (!sure()) {
+      held = true;
+      return drop();
+    }
+    if (held) {
+      held = false;
+      void ask();
+    }
     const turn = readTurn(dir, chat);
     const over = !turn.busy && turn.at !== lastTurn;
     lastTurn = turn.at;
@@ -378,7 +393,7 @@ export function startWaiting({
 }
 
 if (isMain(import.meta.url)) {
-  const [dir, app, thread, window, how] = process.argv.slice(2);
+  const [dir, app, thread, window, server] = process.argv.slice(2);
   const codex = app === "codex";
   const chat = codex ? thread : process.env.CLAUDE_CODE_SESSION_ID;
   // On Windows the window is its number together with its start.
@@ -422,7 +437,7 @@ if (isMain(import.meta.url)) {
     };
     if (onWindows) {
       beside = stayWith({
-        dir, chat, window, direct: how === "direct", wanted, say, begin, gone, leave: exit,
+        dir, chat, window, server, wanted, say, begin, gone, leave: exit,
       });
     } else {
       watchWindow(pid, gone);

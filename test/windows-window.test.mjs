@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { chooseWindow, parseList, recordedServers, startedAt, windowName } from "../teamies/src/windows-window.mjs";
+import { chooseWindow, isOnlyWindow, parseList, recordedServers, startedAt, windowName } from "../teamies/src/windows-window.mjs";
 
 /** [number, parent, name, second it started in] */
 const list = (...rows) => parseList([
@@ -15,7 +15,7 @@ const list = (...rows) => parseList([
     `${pid} ${parent} 20270101${new Date(second * 1_000).toISOString().slice(11, 19).replaceAll(":", "")}.000000+000 ${name}`),
   "end",
 ].join("\r\n"));
-const choose = (rows, more = {}) => chooseWindow(rows, { self: 900, source: "startup", ...more });
+const choose = (rows, more = {}) => chooseWindow(rows, { self: 900, ...more });
 const pick = (rows, more) => {
   const { window, why } = choose(rows, more);
   return window ? window.pid : why;
@@ -41,18 +41,20 @@ test("a list that was cut or has an odd line is no list", () => {
   for (const text of ["", line, `${line}\r\n13 4`, `13 4\r\nend`, "end"]) assert.equal(parseList(text), null);
 });
 
-test("without the server each of two windows in one folder is certain", () => {
-  const rows = [...DESKTOP, ...terminal(100), ...terminal(110)];
-  for (const own of [102, 112]) {
-    const { window, direct } = choose(list(...rows, ...hookBelow(own)));
-    assert.deepEqual([window.pid, direct], [own, true]);
-  }
+test("without the server one window is certain, and two are not", () => {
+  const one = [...DESKTOP, ...terminal(100), ...hookBelow(102)];
+  const { window, direct, server } = choose(list(...one));
+  assert.deepEqual([window.pid, direct, server], [102, true, null]);
+  assert.equal(pick(list(...one, ...terminal(110))), "several");
+  // The server another Codex left running is no window.
+  const recorded = ({ pid }) => pid === 200;
+  assert.equal(pick(list(...one, [200, 199, "codex.exe"]), { recorded }), 102);
 });
 
 test("with the server one window is certain, and two are not", () => {
   const one = [...DESKTOP, ...terminal(100), server, ...hookBelow(200)];
-  const { window, direct } = choose(list(...one), underServer);
-  assert.deepEqual([window.pid, direct], [102, false]);
+  const { window, direct, server: its } = choose(list(...one), underServer);
+  assert.deepEqual([window.pid, direct, its.pid], [102, false, 200]);
   assert.equal(pick(list(...one, ...terminal(110)), underServer), "several");
   // Also without the sign in the surroundings: the server's parent is Codex.
   assert.equal(pick(list(...one)), 102);
@@ -133,11 +135,22 @@ test("a window that only inherited the server's surroundings isn't the server", 
   assert.equal(pick(list(...rows), underServer), "unlinked");
 });
 
-test("a resumed chat doesn't push another one out, a cleared one goes on", () => {
-  const rows = list(...DESKTOP, ...terminal(100), server, ...hookBelow(200));
-  const more = { ...underServer, isFree: () => false };
-  assert.equal(pick(rows, { ...more, source: "resume" }), "taken");
-  assert.equal(pick(rows, { ...more, source: "clear" }), 102);
+test("a window that waits stays certain only while it is the only one", () => {
+  const one = [...DESKTOP, ...terminal(100), server];
+  const rows = list(...one);
+  const [mine, its] = [102, 200].map((pid) => windowName(rows.get(pid)));
+  const only = (more = [], known = {}, name = mine) => isOnlyWindow(list(...one, ...more), name, { server: its, ...known });
+  assert.equal(only(), true);
+  assert.equal(only(terminal(310)), false);
+  assert.equal(only([[40, 10, "Codex.exe"]]), false);
+  assert.equal(only([[30, 20, "codex.exe"], [31, 30, "conhost.exe"]]), true);
+  // The same number with another start is another program.
+  assert.equal(only([], {}, mine.replace(/.$/, "9")), false);
+  assert.equal(isOnlyWindow(list(...DESKTOP, server), mine, { server: its }), false);
+  // Its server was replaced by a newer one, which Codex wrote down.
+  const later = list(...DESKTOP, ...terminal(100), [400, 399, "codex.exe"]);
+  assert.equal(isOnlyWindow(later, mine, { server: its }), false);
+  assert.equal(isOnlyWindow(later, mine, { server: its, recorded: ({ pid }) => pid === 400 }), true);
 });
 
 test("a window of Windows Terminal, of the Start menu or of a batch file", () => {

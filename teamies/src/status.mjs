@@ -15,8 +15,7 @@ const WHY = new Map([
   ["queue", "this Codex can’t queue tasks: update it"],
   ["unlinked", "no open Codex belongs to this chat for certain"],
   ["program", "this Codex was not opened by hand in a terminal the plugin knows"],
-  ["several", "more than one Codex is open, and each could be the one"],
-  ["taken", "another chat of the same window is the one that waits"],
+  ["several", "several Codex windows are open"],
   ["search", "Windows didn’t say in time which programs run"],
   ["slow", "Codex didn’t answer in time"],
   ["no_queue", "this Codex can’t queue tasks: update it"],
@@ -50,7 +49,8 @@ function aboutChat(dir, folder, chat) {
   }
   // Only the program on Windows notes the rest.
   if (!start) return ["waiting program: running"];
-  const { status, on, queued } = read("waiting.json") ?? {};
+  const { status, on, queued, held } = read("waiting.json") ?? {};
+  if (held) return ["waiting program: running, but it starts nothing while several Codex windows are open"];
   const answer = status === undefined ? "not asked yet: that begins after the first turn"
     : status === 0 ? "can’t be reached" : status === 200 && on ? "answers, tasks may start"
     : status === 200 ? "answers, but starting by itself is off there" : `answers with error ${Number(status)}`;

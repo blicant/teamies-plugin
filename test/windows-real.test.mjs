@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { SENTENCE, waiterOf } from "../teamies/src/codex.mjs";
-import { chatDir, fingerprintOf, isAlive, keyConnected, readJson, readKey } from "../teamies/src/state.mjs";
+import { chatDir, chatOfWindow, fingerprintOf, isAlive, keyConnected, readJson, readKey } from "../teamies/src/state.mjs";
 import { status } from "../teamies/src/status.mjs";
 import { readList, watchWindow, windowName } from "../teamies/src/windows-window.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
@@ -223,46 +223,81 @@ test("a black window that flashes up would be seen", real, async () => {
   assert.ok(await appeared() > 0);
 });
 
-test("without the server two windows in one folder keep their own chats", real, async () => {
-  const [left, right] = [await openCodex(), await openCodex({ shell: "cmd" })];
-  await Promise.all([left.hook("SessionStart", start), right.hook("SessionStart", start, { chat: other("d") })]);
-  assert.equal(parseInt(reason().window, 10), left.pid);
-  assert.equal(parseInt(reason(other("d")).window, 10), right.pid);
-});
+const LINE = "Several Codex windows are open. Write check Teamies here, or keep only one open.";
 
-test("one window with the server starts by itself, a second one makes both uncertain", real, async () => {
-  const window = await openCodex();
-  const server = await window.server();
-  await server.hook("SessionStart", start);
-  assert.deepEqual([reason().status, parseInt(reason().window, 10), reason().direct], ["ready", window.pid, false]);
+test("with two windows nothing starts by itself, and each says so once", real, async () => {
+  const [left, right] = [await openCodex(), await openCodex({ shell: "cmd" })];
+  const both = [[left, CHAT], [right, other("d")]];
+  for (const [codex, chat] of both) {
+    await codex.hook("SessionStart", start, { chat });
+    assert.deepEqual([reason(chat).status, waiterOf(data, chat)], ["several", undefined]);
+  }
   keyConnected(data, readKey(data).key);
-  await openCodex();
-  await server.hook("SessionStart", start, { chat: other("d") });
-  assert.deepEqual([reason(other("d")).status, reason(other("d")).why], ["window", "several"]);
-  assert.equal(waiterOf(data, other("d")), undefined);
-  const { out, ms } = await server.hook("UserPromptSubmit", { prompt: "hello" }, { chat: other("d") });
-  assert.match(out, /which Codex window.*check Teamies/);
-  assert.ok(ms < 5_000);
-  // The first chat goes on: its window is still the one it was.
-  assert.ok(isAlive(waiterOf(data, CHAT)));
+  for (const [codex, chat] of both) {
+    const { out, ms } = await codex.hook("UserPromptSubmit", { prompt: "hello" }, { chat });
+    assert.ok(out.includes(LINE));
+    assert.ok(ms < 5_000);
+    assert.equal((await codex.hook("UserPromptSubmit", { prompt: "again" }, { chat })).out, "");
+  }
   const shown = status(data).join("\n");
-  assert.match(shown, /more than one Codex is open/);
+  assert.match(shown, /several Codex windows are open/);
   for (const secret of [dir, os.userInfo().username, os.hostname(), CHAT, teamies.origin, readKey(data).key]) {
     assert.ok(!shown.includes(secret));
   }
+  // With only one left, its next prompt is enough.
+  await right.close(0);
+  await left.hook("UserPromptSubmit", { prompt: "later" });
+  assert.equal(reason().status, "ready");
+  assert.ok(isAlive(waiterOf(data, CHAT)));
 });
 
-test("a cleared chat's window goes to the next chat, a resumed one doesn't push it out", real, async () => {
+test("a second window holds the program that already waits, until it is closed", real, async (t) => {
+  const window = await openCodex();
+  const server = await window.server();
+  await server.hook("SessionStart", start);
+  const { status: found, window: name, server: its } = reason();
+  assert.deepEqual([found, parseInt(name, 10), parseInt(its, 10)], ["ready", window.pid, server.pid]);
+  const waiter = waiterOf(data, CHAT);
+  keyConnected(data, readKey(data).key);
+  await until(() => teamies.lines.size, "the line", 20_000);
+  const asked = teamies.asked().length;
+
+  const second = await openCodex();
+  teamies.answers = [{ waiting: "task" }, {}];
+  // Before the program's own look: it is seen right before the start.
+  teamies.look();
+  await until(() => teamies.asked().length > asked, "a question");
+  await until(() => status(data).some((line) => line.includes("starts nothing while several")), "the hold", 10_000);
+  await until(() => teamies.lines.size === 0, "the end of the line", 10_000);
+  assert.ok(!fs.existsSync(queued));
+  const { out } = await server.hook("UserPromptSubmit", { prompt: "hello" });
+  assert.ok(out.includes(LINE));
+  await server.hook("Stop");
+  await sleep(5_000);
+  assert.ok(!fs.existsSync(queued));
+  assert.ok(isAlive(waiter));
+
+  await second.close(0);
+  const at = Date.now();
+  await until(() => fs.existsSync(queued), "the task", 60_000);
+  t.diagnostic(`goes on ${Math.round((Date.now() - at) / 1_000)} s after the second window closed`);
+  assert.equal(waiterOf(data, CHAT), waiter);
+});
+
+test("the only window belongs to the chat its person writes in", real, async () => {
   const window = await openCodex();
   const server = await window.server();
   await server.hook("SessionStart", start);
   const first = waiterOf(data, CHAT);
-  await server.hook("SessionStart", { source: "resume" }, { chat: other("e") });
-  assert.equal(reason(other("e")).why, "taken");
-  await server.hook("SessionStart", { source: "clear" }, { chat: other("d") });
-  assert.equal(reason(other("d")).status, "ready");
-  await until(() => !isAlive(first), "the end of the first", 35_000);
-  assert.ok(isAlive(waiterOf(data, other("d"))));
+  // "/new", "/clear" and "/resume", and then back to the first one.
+  for (const source of ["startup", "clear", "resume"]) {
+    await server.hook("SessionStart", { source }, { chat: other("d") });
+    assert.equal(chatOfWindow(data, reason(other("d")).window), other("d"));
+  }
+  await until(() => !isAlive(first), "the end of the first", 40_000);
+  await server.hook("UserPromptSubmit", { prompt: "back" });
+  assert.equal(chatOfWindow(data, reason().window), CHAT);
+  assert.ok(isAlive(waiterOf(data, CHAT)));
 });
 
 for (const [name, code, busy] of [["clean", 0, false], ["crash", 1, false], ["busy", 0, true]]) {
@@ -325,7 +360,7 @@ test("a number with another start, or another name, is not the window", real, as
   const row = (await readList()).get(codex.pid);
   const look = (window) => new Promise((resolve) => {
     const watch = watchWindow(window, {
-      here: () => resolve("here"), closed: (clean) => resolve(`closed ${clean}`), lost: () => resolve("lost"),
+      listed: () => resolve("here"), closed: (clean) => resolve(`closed ${clean}`), lost: () => resolve("lost"),
     });
     setTimeout(() => watch.stop(), 20_000).unref();
   });

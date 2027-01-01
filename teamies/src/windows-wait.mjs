@@ -1,13 +1,16 @@
 // What the waiting program does differently beside a Codex window on Windows.
-// It begins only when the window is certainly the one the hook found, and a
-// task may start only while that is certain.
+// A task may start only while the window is certainly the one the hook found
+// and the only one that is open. When a second Codex opens, the program stays
+// but asks Teamies nothing and starts nothing; when only the first one is left,
+// it goes on by itself. It looks every 30 seconds, and again right before each
+// start.
 import fs from "node:fs";
 import path from "node:path";
 
 import { readTurn } from "./report.mjs";
 import { chatDir, isAlive, readJson, writeJson } from "./state.mjs";
-import { startFile } from "./windows-start.mjs";
-import { watchWindow } from "./windows-window.mjs";
+import { knownIn, startFile } from "./windows-start.mjs";
+import { isOnlyWindow, readList, watchWindow } from "./windows-window.mjs";
 
 export const TIMES = {
   beat: 30_000,
@@ -21,14 +24,16 @@ export const TIMES = {
 const LOOKS = 3;
 const IN_A_ROW = 60_000;
 
-export const noteFile = (dir, chat) => path.join(chatDir(dir, chat), "waiting.json");
+/** For status.mjs and the next prompt: only whether things worked. */
+const noteFile = (dir, chat) => path.join(chatDir(dir, chat), "waiting.json");
 
 /**
  * Stays with the window. `begin` once it is time to wait for tasks, `gone`
  * when the window has ended, `leave` when nobody wants this program any more.
  */
-export function stayWith({ dir, chat, window, direct, wanted, say, begin, gone, leave, times = TIMES, watch = watchWindow }) {
+export function stayWith({ dir, chat, window, server, wanted, say, begin, gone, leave, times = TIMES, watch = watchWindow, list = readList }) {
   const pid = parseInt(window, 10);
+  const direct = server === "none";
   const startedAt = Date.now();
   let sure = false;
   let over = false;
@@ -36,12 +41,21 @@ export function stayWith({ dir, chat, window, direct, wanted, say, begin, gone, 
   let failed = 0;
   let watcher;
 
+  const note = (what) => {
+    const before = readJson(noteFile(dir, chat)) ?? {};
+    if (Object.entries(what).every(([name, value]) => before[name] === value)) return;
+    if (wanted()) writeJson(noteFile(dir, chat), { ...before, ...what });
+  };
+  const judge = (rows) => {
+    sure = !over && isOnlyWindow(rows, window, { server, ...knownIn(dir) });
+    note({ held: !sure });
+    return sure;
+  };
+
   const look = () => {
     const at = Date.now();
     watcher = watch(window, {
-      here() {
-        sure = true;
-      },
+      listed: judge,
       closed(clean) {
         sure = false;
         over = true;
@@ -59,13 +73,10 @@ export function stayWith({ dir, chat, window, direct, wanted, say, begin, gone, 
     });
   };
 
-  /** For status.mjs: only whether the last call and the last start worked. */
-  const note = (what) => {
-    const before = readJson(noteFile(dir, chat)) ?? {};
-    if (Object.entries(what).every(([name, value]) => before[name] === value)) return;
-    if (wanted()) writeJson(noteFile(dir, chat), { ...before, ...what });
-  };
-  const sayAndNote = async (line) => {
+  const sayIfSure = async (line) => {
+    const rows = await list().catch(() => null);
+    if (!rows) sure = false;
+    if (!rows || !judge(rows) || !wanted()) throw new Error("Not certain now");
     try {
       await say(line);
     } catch (error) {
@@ -95,7 +106,7 @@ export function stayWith({ dir, chat, window, direct, wanted, say, begin, gone, 
     }
     if (!begun && sure && isSettled()) {
       begun = true;
-      begin({ say: sayAndNote, sure: () => sure, heardBack: (status, on) => note({ status, on }) });
+      begin({ say: sayIfSure, sure: () => sure, heardBack: (status, on) => note({ status, on }) });
     }
   }, Math.min(times.look, times.noted));
   look();

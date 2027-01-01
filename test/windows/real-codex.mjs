@@ -2,8 +2,9 @@
 // install the plugin, trust its hooks, open Codex in a terminal, hand it a
 // task, see its turn begin, close it, and look at what is left. The model and
 // Teamies are small stand-ins on this computer; no account is needed.
-//   node real-codex.mjs            needs "codex" in the search path
-// Started as administrator, Codex runs without its server; otherwise with it.
+//   node real-codex.mjs [server]   needs "codex" in the search path
+// Started as administrator, Codex runs without its server; otherwise with it,
+// and "server" says that this is expected.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -120,6 +121,8 @@ const chats = () => {
     return [];
   }
 };
+/** The names of all programs above each one, as they were when it was seen. */
+const family = new Map();
 const show = async (title) => {
   say(title);
   for (const line of status(data)) console.log(`          ${line}`);
@@ -128,11 +131,14 @@ const show = async (title) => {
     const parent = rows.get(row.parent);
     return parent && parent.started <= row.started ? `${row.name} < ${names(parent)}` : row.name;
   };
-  for (const row of rows.values()) if (row.name === "codex.exe") console.log(`          ${names(row)}`);
+  for (const row of rows.values()) {
+    if (!before.has(windowName(row))) family.set(windowName(row), names(row).replace(/ < runner.*/, ""));
+    if (row.name === "codex.exe") console.log(`          ${names(row).replace(/ < runner.*/, "")}`);
+  }
 };
 
 const before = new Set([...(await readList()).values()].map(windowName));
-openCodex(...process.argv.slice(2), "first words");
+openCodex("first words");
 let failed;
 try {
   await until(() => prompts.some((prompt) => prompt?.includes("first words")), "the first turn", 90_000);
@@ -148,6 +154,7 @@ try {
   say("the task's turn began by itself");
   await sleep(1_000);
   await show("with the task");
+  assert.equal(readJson(path.join(folder, "start.json")).server !== "none", process.argv[2] === "server");
   const window = parseInt(readJson(path.join(folder, "start.json")).window, 10);
   assert.ok(isAlive(window));
   const closed = performance.now();
@@ -162,7 +169,7 @@ try {
 await sleep(2_000);
 const names = /^(node|codex|cmd|powershell|windowsterminal)\.exe$/;
 const left = [...(await readList()).values()].filter((row) => names.test(row.name) && !before.has(windowName(row)));
-say(`left: ${left.map(({ name }) => name).join(", ") || "nothing"}`);
+say(`left: ${left.map((row) => family.get(windowName(row)) ?? `${row.name}, new`).join("; ") || "nothing"}`);
 const servers = ["daemon", "daemon-updater"].map((name) => readJson(path.join(home, "app-server-daemon", `${name}.pid`))?.pid);
 // Codex' own server goes on by design. Nothing else may.
 const ours = left.filter(({ pid, parent }) => !servers.includes(pid) && !servers.includes(parent));

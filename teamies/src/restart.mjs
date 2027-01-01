@@ -72,9 +72,10 @@ const notices = new Map([
   ["chat", "The plugin can’t identify this Codex chat. Write “check Teamies” or open a new chat in the Codex CLI."],
   ["window", "The plugin can’t tell which Codex terminal to use. Write “check Teamies” here or open a new chat in a single terminal for this folder."],
 ]);
-// There the folder of a window can't be seen, so each open Codex counts.
+// In exactly these words, and only Windows has this case.
+notices.set("several", "Several Codex windows are open. Write check Teamies here, or keep only one open.");
 if (process.platform === "win32") {
-  notices.set("window", "The plugin can’t tell which Codex window this chat is in, so tasks won’t start by themselves here. Write “check Teamies” instead. It works by itself when only one Codex is open, or when you start each one with “codex --no-daemon”.");
+  notices.set("window", "The plugin can’t tell which Codex window this chat is in. Write “check Teamies” here, or open Codex in a new terminal.");
 }
 
 // Only the first conclusive main prompt gets the availability note. An atomic marker
@@ -83,7 +84,9 @@ export async function promptContext(dir, key, chat, status, deadline) {
   // Unknown leaves both the first-prompt note and restart receipt intact.
   // A later prompt will retry without a speculative waiting request.
   if (status !== "ready" && !notices.has(status)) return null;
-  const first = writeNewJson(path.join(chatDir(dir, chat), "first-prompt"), true);
+  // A second window can open later, when the first prompt is long over.
+  const once = status === "several" ? "said-several" : "first-prompt";
+  const first = writeNewJson(path.join(chatDir(dir, chat), once), true);
   if (status === "ready") return null;
   const restart = key?.connected
     ? await onPrompt(dir, key, chat, deadline).catch(() => null) : null;

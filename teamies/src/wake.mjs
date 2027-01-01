@@ -16,6 +16,7 @@ export function manualReason(status) {
     // Without the command there is no queue either.
     case "codex":
     case "queue": return "no_queue";
+    case "several":
     case "window": return "no_window";
   }
 }

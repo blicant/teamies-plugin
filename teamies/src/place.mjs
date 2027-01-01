@@ -143,8 +143,10 @@ export async function placeOf(folder, store = storeDir(), { special } = {}) {
     const known = special ?? (await specialFolders(store));
     const found = await lookUp(real, (one) => isRefused(one, known));
     if (!found) return null;
+    // A whole drive is nobody's project, also one that stands for a folder.
+    const isDrive = path.resolve(folder) === path.parse(path.resolve(folder)).root;
     // Without our own folder on this disk there are repositories only.
-    const place = await folderOf(found, real, store, known).catch(() => null);
+    const place = isDrive ? null : await folderOf(found, real, store, known).catch(() => null);
     const names = [...(place?.ids.map(folderKey) ?? []), ...(found.repository?.names ?? [])];
     const salt = randomBytes(12).toString("base64url");
     const marks = [...new Set(names)].slice(0, MARKS_MAX).map((name) => markOf(salt, name));

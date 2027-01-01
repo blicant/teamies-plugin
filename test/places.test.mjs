@@ -429,7 +429,7 @@ test("asks the real Windows once a day", { skip: !windows && "only on Windows" }
   assert.deepEqual(fs.readdirSync(store), ["windows-folders.json"]);
 });
 
-test("a network drive and a second drive are places like others", { skip: !windows && "only on Windows" }, async () => {
+test("a second drive is a place like others", { skip: !windows && "only on Windows" }, async () => {
   const shared = folder("Shared games");
   const letter = ["Q:", "R:", "S:"].find((one) => !fs.existsSync(`${one}\\`));
   const subst = (...args) => execFileSync("subst", [letter, ...args], { stdio: "ignore" });
@@ -443,6 +443,29 @@ test("a network drive and a second drive are places like others", { skip: !windo
     assert.equal((await placeOf(`${letter}\\`)).folder, null);
   } finally {
     subst("/d");
+  }
+});
+
+test("a network drive keeps its letter, and another computer is left alone", { skip: !windows && "only on Windows" }, async (t) => {
+  const letter = ["T:", "U:", "V:"].find((one) => !fs.existsSync(`${one}\\`));
+  const share = `\\\\localhost\\${root[0]}$`;
+  try {
+    execFileSync("net", ["use", letter, share], { stdio: "ignore" });
+  } catch {
+    return t.skip("this computer shares no drive");
+  }
+  try {
+    const dock = folder("DockGame");
+    const there = letter + dock.slice(2);
+    const { folder: place } = await placeOf(there);
+    assert.ok(place.root.startsWith(letter), place.root);
+    assert.equal(await keep(place.root, `${place.id}:1`), "added");
+    assert.equal((await placeOf(path.join(there, "..", "DockGame"))).folder.id, place.id);
+    assert.equal((await placeOf(dock)).folder.id, place.id);
+    assert.equal(await placeOf(share + dock.slice(2)), null);
+    assert.equal((await placeOf(`${letter}\\`)).folder, null);
+  } finally {
+    execFileSync("net", ["use", letter, "/delete", "/y"], { stdio: "ignore" });
   }
 });
 

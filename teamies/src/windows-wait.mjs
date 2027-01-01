@@ -19,6 +19,8 @@ export const TIMES = {
   /** "codex exec" ends right after its turn. A window is still there. */
   settle: 10_000,
   look: 1_000,
+  /** PowerShell says at once that the window ended, and whether well. */
+  word: 5_000,
 };
 /** PowerShell that can't look so often in a row won't do it the next time. */
 const LOOKS = 3;
@@ -52,18 +54,22 @@ export function stayWith({ dir, chat, window, server, wanted, say, begin, gone, 
     return sure;
   };
 
+  const ended = (clean) => {
+    if (over) return;
+    sure = false;
+    over = true;
+    clearInterval(timer);
+    gone(clean);
+  };
+
   const look = () => {
     const at = Date.now();
     watcher = watch(window, {
       listed: judge,
-      closed(clean) {
-        sure = false;
-        over = true;
-        clearInterval(timer);
-        gone(clean);
-      },
+      closed: ended,
       lost() {
         sure = false;
+        if (!isAlive(pid)) return ended(false);
         failed = Date.now() - at > IN_A_ROW ? 1 : failed + 1;
         if (failed < LOOKS) return look();
         // Nothing is certain without it. The person hears so at the next start.
@@ -92,8 +98,13 @@ export function stayWith({ dir, chat, window, server, wanted, say, begin, gone, 
     return !direct || (!turn.busy && Date.now() - turn.at >= times.settle);
   };
   let beatAt = 0;
+  let goneAt = 0;
   const timer = setInterval(() => {
     const now = Date.now();
+    if (!isAlive(pid)) {
+      goneAt ||= now;
+      if (now - goneAt > times.word) return ended(false);
+    }
     if (now - startedAt < times.noted) return;
     if (!wanted()) return begun ? undefined : leave();
     if (now - beatAt >= times.beat) {
@@ -112,5 +123,5 @@ export function stayWith({ dir, chat, window, server, wanted, say, begin, gone, 
   look();
   process.once("exit", () => watcher.stop());
 
-  return { isOpen: () => !over && isAlive(pid) };
+  return { isOpen: () => !over };
 }

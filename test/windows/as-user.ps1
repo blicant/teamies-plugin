@@ -8,6 +8,8 @@ Add-LocalGroupMember -Group 'Users' -Member 'ordinary'
 $work = 'C:\trial'
 New-Item -ItemType Directory $work | Out-Null
 Copy-Item -Recurse .agents, .claude-plugin, teamies, test "$work"
+# Most people have only Windows' own PowerShell 5, and Codex prefers a newer one.
+Rename-Item "$env:ProgramFiles\PowerShell\7\pwsh.exe" 'set-aside.exe'
 $node = Split-Path (Get-Command node.exe).Source
 $codex = Split-Path (Get-Command codex.cmd).Source
 Copy-Item -Recurse $node "$work\node"

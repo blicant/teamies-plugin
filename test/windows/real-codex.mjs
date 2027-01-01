@@ -185,6 +185,8 @@ if (servers.some(Boolean)) {
   try {
     codex("app-server", "daemon", "stop");
   } catch {}
+  for (const pid of servers) if (pid && isAlive(pid)) process.kill(pid);
+  await sleep(1_000);
 }
 model.closeAllConnections();
 model.close();

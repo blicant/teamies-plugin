@@ -53,7 +53,7 @@ test("a file is whole or not there, and only the first one wins", (t) => {
 });
 
 const CHAT = "01a2b134-27ce-74d1-a160-640e2481986c";
-const FAST = { beat: 20, noted: 20, settle: 150, look: 10 };
+const FAST = { beat: 20, noted: 20, settle: 150, look: 10, word: 50 };
 const WINDOW = `${process.pid}-1798000000000000`;
 /** So many Codex windows, the first of them ours. */
 const codexes = (count) => new Map([
@@ -65,13 +65,13 @@ const codexes = (count) => new Map([
 ]);
 const one = codexes(1);
 const two = codexes(2);
-function beside(t, { server = "9-9", wanted = () => true, list = async () => one } = {}) {
+function beside(t, { server = "9-9", wanted = () => true, list = async () => one, pid } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "teamies window "));
   const looks = [];
   const log = [];
   let begun;
   const window = stayWith({
-    dir, chat: CHAT, window: WINDOW, server, wanted, list, times: FAST,
+    dir, chat: CHAT, window: pid ? `${pid}-1` : WINDOW, server, wanted, list, times: FAST,
     say: async (line) => {
       log.push(line);
       if (line === "no") throw new Error("no");
@@ -157,6 +157,15 @@ test("without a way to look it leaves, and notes why", async (t) => {
   assert.equal(looks.length, 3);
   assert.deepEqual(log, ["leave"]);
   assert.deepEqual(readJson(path.join(chatDir(dir, CHAT), "start.json")), { status: "window", why: "search" });
+});
+
+test("a window that ended is told once, whoever notices it first", async (t) => {
+  // A number that no program has: PowerShell would find nothing to look at.
+  const { looks, log } = beside(t, { pid: 2 ** 22 + 1 });
+  looks[0].lost();
+  looks[0].closed(true);
+  await wait(60);
+  assert.deepEqual(log, ["gone false"]);
 });
 
 test("a chat that ended before the beginning needs no program", async (t) => {

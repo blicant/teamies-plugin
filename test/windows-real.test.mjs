@@ -1,7 +1,7 @@
 // The same as codex.test.mjs with the programs of a real Windows: its shells,
 // its list of programs, and copies of Node that play a terminal and Codex.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { SENTENCE, waiterOf } from "../teamies/src/codex.mjs";
 import { chatDir, chatOfWindow, fingerprintOf, isAlive, keyConnected, readJson, readKey } from "../teamies/src/state.mjs";
 import { status } from "../teamies/src/status.mjs";
+import { literal, powershell } from "../teamies/src/windows-powershell.mjs";
 import { readList, watchWindow, windowName } from "../teamies/src/windows-window.mjs";
 import { fakeTeamies, until } from "./fake-teamies.mjs";
 
@@ -402,8 +403,9 @@ test("how long the search takes", real, async (t) => {
 test("only the person, administrators and Windows can read the key", real, async (t) => {
   const codex = await openCodex();
   await codex.hook("SessionStart", start);
-  const able = execFileSync("powershell.exe", ["-NoProfile", "-Command",
-    `(Get-Acl -LiteralPath '${path.join(data, "key.json")}').Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }`], { encoding: "utf8" });
+  const able = await powershell(
+    `(Get-Acl -LiteralPath ${literal(path.join(data, "key.json"))}).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }`,
+    { timeout: 30_000 });
   t.diagnostic(`rights on the key: ${able.trim().split(/\s+/).map((sid) => sid.replace(/^S-1-5-21-.*-/, "person ")).join(", ")}`);
   for (const sid of ["S-1-1-0", "S-1-5-11", "S-1-5-32-545"]) assert.ok(!able.split(/\s+/).includes(sid));
 });

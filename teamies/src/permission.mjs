@@ -1,9 +1,9 @@
 // Advisory only. This entry point never writes to stdout or makes a decision.
 // Neither the local marker nor a server response grants permission for a tool.
-import fs from "node:fs";
 import path from "node:path";
+import { remove } from "./files.mjs";
 import { call } from "./api.mjs";
-import { waiterOf } from "./codex.mjs";
+import { waiterRuns } from "./codex.mjs";
 import { helpersRunning, readTurn } from "./report.mjs";
 import { chatDir, chatOfWindow, isAlive, isMain, readJson, readKey, writeJson } from "./state.mjs";
 import { hasOpenWork } from "./unfinished.mjs";
@@ -14,7 +14,7 @@ export async function clearPermission(dir, chat, deadline = Infinity) {
   const marker = file(dir, chat);
   const serial = readJson(marker)?.serial;
   if (!serial) return;
-  fs.rmSync(marker, { force: true });
+  remove(marker);
   const key = readKey(dir);
   if (!key?.connected || Date.now() - serial > 60 * 60_000 + 90_000) return;
   const remaining = Math.min(800, Math.floor(deadline - performance.now()));
@@ -34,8 +34,7 @@ export async function signal(event, { dir, app, pid }) {
     if (!/^\d+$/.test(String(pid)) || Number(pid) < 1 || !isAlive(Number(pid)) || event.hook_event_name !== "Notification" ||
         event.notification_type !== "permission_prompt") return;
   } else {
-    const waiter = waiterOf(dir, chat);
-    if (!waiter || !isAlive(waiter) || event.hook_event_name !== "PermissionRequest" ||
+    if (!waiterRuns(dir, chat) || event.hook_event_name !== "PermissionRequest" ||
         event.tool_name !== "Bash" || event.permission_mode !== "default") return;
   }
   if (!readTurn(dir, chat).busy || helpersRunning(dir, chat) || !hasOpenWork(dir, chat)) return;

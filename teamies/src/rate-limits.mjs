@@ -1,7 +1,7 @@
 // A normal chat report can include an opt-in proof and a short-lived ticket.
 // Only the proof stays in the window's private folder, never an error or ticket.
-import fs from "node:fs";
 import path from "node:path";
+import { remove } from "./files.mjs";
 import { call } from "./api.mjs";
 import { chatDir, chatOfWindow, fingerprintOf, isAlive, readJson, readKey, shortHash, writeJson } from "./state.mjs";
 import { hasOpenWork } from "./unfinished.mjs";
@@ -18,7 +18,7 @@ export function rememberSetting(dir, chat, key, header) {
   const marker = file(dir, chat);
   const match = /^([a-f0-9]{64})\.(\d{13})\.([a-f0-9]{64})$/.exec(header ?? "");
   if (!match) {
-    fs.rmSync(marker, { force: true });
+    remove(marker);
     return;
   }
   const [, proof, at, ticket] = match;

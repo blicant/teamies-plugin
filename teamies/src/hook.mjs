@@ -4,6 +4,7 @@
 // grants permissions.
 import fs from "node:fs";
 import path from "node:path";
+import { remove } from "./files.mjs";
 import { markAttempt, offeredKey, offerAtStart, offerAtPrompt, pairingNotice } from "./pairing.mjs";
 import { retryClose, promptContext } from "./restart.mjs";
 import { pickup, discard } from "./delivery.mjs";
@@ -11,7 +12,7 @@ import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { takeTitle } from "./helper-title.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
-import { codexAddress, startWaiter } from "./codex.mjs";
+import { codexAddress, isCodexMissing, startWaiter } from "./codex.mjs";
 import { manualReason } from "./wake.mjs";
 import { noteWindow, noteWindowOnce, withWindow } from "./window-note.mjs";
 import { tell, forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
@@ -93,13 +94,16 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (!event.agent_id && event.hook_event_name === "SessionEnd") endApp(dir, pid);
       return null;
     }
-    if (app !== "codex" || readJson(missing) !== "retry") return promptContext(dir, null, chat, "connector");
-    const from = await codexAddress(signal);
+    const without = readJson(missing);
+    if (app !== "codex" || without !== "retry") {
+      return promptContext(dir, null, chat, without === "codex" ? "codex" : "connector");
+    }
+    const from = await codexAddress(signal, event.cwd);
     if (from === undefined || signal.aborted) return null;
     const origin = originOf(from);
     if (!origin) return promptContext(dir, null, chat, "connector");
     recovered = keyFor(dir, origin);
-    fs.rmSync(missing, { force: true });
+    remove(missing);
     if (deadline - performance.now() > 2_300) await retryClose(dir, recovered, chat).catch(() => {});
   }
   async function finishTurn(limited) {
@@ -121,15 +125,20 @@ export async function handle(event, { app, dir, address, pid, record }) {
       // this chat asks as soon as it knows.
       await noteWindow(dir, chat, event).catch(() => {});
       const startup = AbortSignal.timeout(13_000);
-      const from = app === "codex" ? await codexAddress(startup) : address;
+      const from = app === "codex" ? await codexAddress(startup, event.cwd) : address;
       const origin = originOf(from);
       if (!origin) {
         // Claude /clear can omit the address but keeps its paired window.
         const sameWindow = app === "claude" && event.source === "clear" && chat !== id;
-        if (!event.agent_id && !sameWindow) writeJson(missing, app === "codex" && from === undefined ? "retry" : true);
+        const gone = app === "codex" && from === null && isCodexMissing(event.cwd);
+        if (!event.agent_id && !sameWindow) {
+          // Said again at each start, because it is easy to put right.
+          if (gone) remove(path.join(chatDir(dir, chat), "first-prompt"));
+          writeJson(missing, gone ? "codex" : app === "codex" && from === undefined ? "retry" : true);
+        }
         return null;
       }
-      if (!event.agent_id) fs.rmSync(missing, { force: true });
+      if (!event.agent_id) remove(missing);
       const key = keyFor(dir, origin);
       if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
       if (app === "codex") {

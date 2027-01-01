@@ -2,6 +2,7 @@
 // only for the local Stop reminder. Never store the task title or text.
 import fs from "node:fs";
 import path from "node:path";
+import { remove } from "./files.mjs";
 import { chatDir, listFiles, readJson, shortHash, writeJson } from "./state.mjs";
 
 const numberOf = (value) =>
@@ -18,7 +19,7 @@ export function recordWork(dir, chat, tool, id, pending, taskId) {
   const folder = chatDir(dir, chat);
   const marker = path.join(folder, "open-" + shortHash(id));
   if (pending || tool === "set_blocked" || tool === "finish_work") {
-    fs.rmSync(marker, { force: true });
+    remove(marker);
   } else if (tool === "start_work" || tool === "log_update") {
     const number = numberOf(taskId) ?? numberOf(readJson(marker)?.number) ??
       numberOf(readJson(path.join(folder, "task-" + shortHash(taskId)))?.number);
@@ -29,7 +30,7 @@ export function recordWork(dir, chat, tool, id, pending, taskId) {
 const reminded = (dir, chat) => path.join(chatDir(dir, chat), "reminded");
 
 export function newTurn(dir, chat) {
-  fs.rmSync(reminded(dir, chat), { force: true });
+  remove(reminded(dir, chat));
 }
 
 const openMarkers = (dir, chat) => listFiles(chatDir(dir, chat), "open-")

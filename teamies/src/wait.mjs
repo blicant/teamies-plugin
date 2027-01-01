@@ -4,7 +4,8 @@
 //     prints starts a turn of the AI, and so would its end. So it prints only
 //     when something waits, and never ends while the chat is open.
 //   Codex: `node wait.mjs <data folder> codex <chat> <window>`, started by
-//     the hook (codex.mjs). `window` is the number of its program.
+//     the hook (codex.mjs). `window` is the number of its program, on Windows
+//     with its start and a word on how it was found (windows-wait.mjs).
 import fs from "node:fs";
 import { watchWindow } from "./window-exit.mjs";
 
@@ -33,6 +34,7 @@ import {
   startApp,
 } from "./state.mjs";
 import { windowSoon } from "./window-note.mjs";
+import { stayWith } from "./windows-wait.mjs";
 
 export const LEGACY = "Teamies: a task waits for you. Call next_task and follow its begin.";
 const PROTOCOL = "teamies.agent.v1";
@@ -94,6 +96,10 @@ export function startWaiting({
   appRuns = () => true,
   /** Whether the chat still wants this program. */
   wanted = () => true,
+  /** Whether that app is certainly the one it was: only Windows can doubt. */
+  sure = () => true,
+  /** Hears how the last call to Teamies went. */
+  heardBack = () => {},
   say,
   codex = false,
   exit,
@@ -135,7 +141,7 @@ export function startWaiting({
 
   const pending = delivery({
     dir, chat, codex, times,
-    canSend: () => !ended && using && !busy() && appRuns() && wanted() && readKey(dir)?.key === using,
+    canSend: () => !ended && using && !busy() && appRuns() && sure() && wanted() && readKey(dir)?.key === using,
     say: (kind) => say(kind === "legacy" ? LEGACY : LINES[kind]),
     onSend: () => {
       toldAt = Date.now();
@@ -244,8 +250,10 @@ export function startWaiting({
         answer = await question({});
       }
       if (ended) return;
+      heardBack(answer.status, answer.body?.on === true);
       await heard(answer, key.key, pass);
     } catch {
+      heardBack(0, false);
       laterAgain();
     } finally {
       asking = false;
@@ -370,13 +378,17 @@ export function startWaiting({
 }
 
 if (isMain(import.meta.url)) {
-  const [dir, app, thread, window] = process.argv.slice(2);
+  const [dir, app, thread, window, how] = process.argv.slice(2);
   const codex = app === "codex";
   const chat = codex ? thread : process.env.CLAUDE_CODE_SESSION_ID;
-  const pid = Number(codex ? window : process.env.CLAUDE_PID) || null;
-  const appRuns = () => !pid || isAlive(pid);
+  // On Windows the window is its number together with its start.
+  const onWindows = codex && process.platform === "win32";
+  const pid = Number(codex ? (onWindows ? parseInt(window, 10) : window) : process.env.CLAUDE_PID) || null;
+  const place = onWindows ? window : pid;
+  let beside;
+  const appRuns = () => beside ? beside.isOpen() : !pid || isAlive(pid);
   const exit = () => {
-    if (dir && !appRuns()) endApp(dir, pid);
+    if (dir && !appRuns()) endApp(dir, place);
     process.exit(0);
   };
   // Whatever goes wrong, ending would start a turn of the AI.
@@ -388,7 +400,7 @@ if (isMain(import.meta.url)) {
   } else if (codex) {
     // Another chat may have its window now.
     const wanted = () =>
-      waiterOf(dir, chat) === process.pid && chatOfWindow(dir, pid) === chat;
+      waiterOf(dir, chat) === process.pid && chatOfWindow(dir, place) === chat;
     const say = (line) => {
       if (line === LINES.resume) return queue(chat, "resume");
       if (line === LINES.task) return queue(chat, "task");
@@ -397,18 +409,26 @@ if (isMain(import.meta.url)) {
     // Codex says nothing when a turn fails, at a usage limit for example, and
     // its queue waits for the end of a turn by itself.
     const times = { ...TIMES, turn: 30 * MINUTE };
-    let waiter;
-    watchWindow(pid, (clean) => {
-      if (!wanted()) return;
+    let waiter, start;
+    const gone = (clean) => {
+      if (!wanted()) return onWindows && !waiter ? exit() : undefined;
       if (waiter) return void waiter.stop(clean);
       clearTimeout(start);
       const normal = clean && !readTurn(dir, chat).busy && !helpersRunning(dir, chat);
       void end(dir, chat, normal).finally(exit);
-    });
-    // The file with this program's number is written right after its start.
-    const start = setTimeout(() => {
-      waiter = startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex });
-    }, 1_000);
+    };
+    const begin = (more) => {
+      waiter = startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex, ...more });
+    };
+    if (onWindows) {
+      beside = stayWith({
+        dir, chat, window, direct: how === "direct", wanted, say, begin, gone, leave: exit,
+      });
+    } else {
+      watchWindow(pid, gone);
+      // The file with this program's number is written right after its start.
+      start = setTimeout(begin, 1_000);
+    }
   } else {
     startApp(dir, pid, chat);
     const say = (line) => new Promise((resolve, reject) => {

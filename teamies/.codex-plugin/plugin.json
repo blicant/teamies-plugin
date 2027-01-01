@@ -4,9 +4,9 @@
   "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and asks you when it is stuck.",
   "author": {
     "name": "Teamies",
-    "url": "https://github.com/itsrebil/teamies-plugin"
+    "url": "https://github.com/blicant/teamies-plugin"
   },
-  "repository": "https://github.com/itsrebil/teamies-plugin",
+  "repository": "https://github.com/blicant/teamies-plugin",
   "license": "Apache-2.0",
   "skills": "./skills/",
   "hooks": "./hooks/codex.json",

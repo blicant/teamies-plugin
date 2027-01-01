@@ -38,6 +38,23 @@ test("every program a hook or monitor names is there", () => {
   }
 });
 
+test("Codex finds the programs on Windows, whichever shell runs the hook", () => {
+  const all = Object.values(json("teamies/hooks/codex.json").hooks)
+    .flatMap((groups) => groups.flatMap(({ hooks }) => hooks));
+  assert.ok(all.length > 0);
+  for (const { command, commandWindows } of all) {
+    // PowerShell hands %NAME% on as it is. Codex itself puts the folder in for
+    // ${PLUGIN_ROOT}, before a shell sees the line.
+    assert.doesNotMatch(commandWindows, /%[^%]*%/);
+    assert.match(commandWindows, /^node "\$\{PLUGIN_ROOT\}\\src\\[\w-]+\.mjs" codex( record)?$/);
+    // The same program with the same words as everywhere else.
+    assert.equal(
+      commandWindows.replace("${PLUGIN_ROOT}", "$PLUGIN_ROOT").replaceAll("\\", "/"),
+      command,
+    );
+  }
+});
+
 test("no hook answers a permission question", () => {
   for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
     const events = Object.keys(json(`teamies/${file}`).hooks);

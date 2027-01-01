@@ -5,6 +5,7 @@
 - Working on several products with one agent: where a project’s setup in Teamies names a repository, a task starts by itself only in a window that is open in that repository. Starting a task by its number or link works in any window.
 - Nothing to type for that: when the agent starts its first task of a project, Teamies asks you once whether its tasks should always start where your app is open. If a repository moved, it asks whether to change it.
 - For this the plugin reads the remotes in Git’s settings files when a chat starts. It sends a code for each one, and the AI passes on the name of the one your branch belongs to, such as `github.com/northline/site`. It never sends an address, a path or a branch, and never starts a program in your project.
+- Codex on Windows: the hooks named the plugin’s folder in a way only the old command prompt understands, so in PowerShell each one ended with an error and the chat got no start information. They now name it in a way that doesn’t depend on the shell. Not yet tried on a real Windows computer.
 
 ## 0.3.6
 

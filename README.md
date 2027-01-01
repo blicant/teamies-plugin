@@ -31,13 +31,13 @@ The plugin never answers a permission question for you and never changes your se
 ## Try it (for testing)
 
 1. You need Claude Code and Node 22 or newer, on Windows also Git for Windows. In Teamies, open **Connected apps** and copy the connector's address, which ends in `/mcp`. Write it for `ADDRESS` below.
-2. Install: `claude plugin install teamies --marketplace itsrebil/teamies-plugin --config address=ADDRESS`
+2. Install: `claude plugin install teamies --marketplace blicant/teamies-plugin --config address=ADDRESS`
 3. **Did you connect Teamies before? Then skip the sign-in and open a new chat.** This applies when your existing Claude Code connection is active at the same address. A manually added `teamies` connection can hide `plugin:teamies:teamies`. Both tool names work with the plugin hooks. For a new connection, run `claude mcp login plugin:teamies:teamies`. In the browser choose your workspace and **Read and write**, then **Allow**.
 4. Start `claude` in any folder and write `hello`. If it asks whether it may use a Teamies tool, answer yes.
 5. In Teamies open **Agents**, choose the agent and **Give it a task**. Don't touch the terminal: it begins within a minute. Do it three times. (If it asks about a tool, that question waits for you. "Don't ask again" is your choice.)
 6. Switch the network off for two minutes and on again, then give it another task: it begins within a minute.
 7. Write `/usage`, leave the chat alone for an hour and write `/usage` again: waiting has used nothing.
-8. Codex: `codex plugin marketplace add itsrebil/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, review the Teamies hooks with `/hooks` and trust only commands you recognise. Open a new chat, write `hello`, then do step 5. On native Windows, write **check Teamies** to begin.
+8. Codex: `codex plugin marketplace add blicant/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, review the Teamies hooks with `/hooks` and trust only commands you recognise. Open a new chat, write `hello`, then do step 5. On native Windows, write **check Teamies** to begin.
 
 **Update:** `claude plugin update teamies@teamies`, or `codex plugin marketplace upgrade teamies` and `codex plugin add teamies@teamies`.
 

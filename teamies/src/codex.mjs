@@ -35,14 +35,13 @@ const WAIT = fileURLToPath(new URL("wait.mjs", import.meta.url));
 // argument here is a fixed word or an id that was checked. It never runs in
 // the project's folder: Windows would start a "codex" that lies there, and a
 // project's own settings could name another address.
-const codex = (args, signal) =>
-  run("codex", windows ? args.map((arg) => `"${arg}"`) : args, {
-    cwd: os.homedir(),
-    timeout: 5_000,
-    signal,
-    shell: windows,
-    windowsHide: true,
-  });
+const codex = (args, signal) => {
+  const options = { cwd: os.homedir(), timeout: 5_000, signal, windowsHide: true };
+  // One line for the shell: Node warns about a list of arguments with one.
+  return windows
+    ? run(["codex", ...args.map((arg) => `"${arg}"`)].join(" "), { ...options, shell: true })
+    : run("codex", args, options);
+};
 
 // An absent CLI or unsupported subcommand is conclusive. A timeout,
 // interrupted command or malformed answer is not.

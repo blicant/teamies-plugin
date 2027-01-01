@@ -5,9 +5,9 @@
   "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and begins by itself when you give it something, while its chat is open and idle.",
   "author": {
     "name": "Teamies",
-    "url": "https://github.com/itsrebil/teamies-plugin"
+    "url": "https://github.com/blicant/teamies-plugin"
   },
-  "repository": "https://github.com/itsrebil/teamies-plugin",
+  "repository": "https://github.com/blicant/teamies-plugin",
   "license": "Apache-2.0",
   "keywords": [
     "teamies",
@@ -29,5 +29,5 @@
     }
   },
   "icon": "./assets/icon.png",
-  "privacyPolicyUrl": "https://github.com/itsrebil/teamies-plugin#what-it-sees-and-sends"
+  "privacyPolicyUrl": "https://github.com/blicant/teamies-plugin#what-it-sees-and-sends"
 }

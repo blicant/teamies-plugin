@@ -115,10 +115,53 @@ export async function specialFolders(store, { env = process.env, platform = proc
   // The same ones where a link leads to.
   const real = async (all) => (await Promise.all(all.map((one) => fs.realpath(one).catch(() => one)))).concat(all);
   const keys = async (all) => [...new Set((await real(all)).map((one) => pathKey(one, platform)))];
-  return { folders: await keys(folders), temp: await keys(temp), platform, sure };
+  return {
+    folders: await keys(folders),
+    temp: await keys(temp),
+    // And as the disk knows them, for another way to the same folder.
+    holders: await disksOf(folders, true),
+    tempDisks: await disksOf(temp, false),
+    platform,
+    sure,
+  };
 }
 
-/** Whether this folder is one of them, holds one, or is temporary. */
+/** `device:number` of a folder on its disk; null when nobody can say. */
+export async function diskOf(folder) {
+  const found = await fs.stat(folder, { bigint: true }).catch(() => null);
+  return found?.ino ? `${found.dev}:${found.ino}` : null;
+}
+
+/** Of these folders, and with `above` of all that hold them. */
+async function disksOf(folders, above) {
+  const all = new Set(folders);
+  for (const one of above ? folders : []) {
+    for (let at = one; path.dirname(at) !== at; at = path.dirname(at)) all.add(path.dirname(at));
+  }
+  return new Set((await Promise.all([...all].map(diskOf))).filter(Boolean));
+}
+
+/**
+ * The folder and all above it, each with whether it is refused: by its path,
+ * as the disk knows it, or because another disk or share begins there.
+ */
+export async function levelsOf(folder, special) {
+  const paths = [folder];
+  while (path.dirname(paths.at(-1)) !== paths.at(-1) && paths.length < 64) paths.push(path.dirname(paths.at(-1)));
+  const disks = await Promise.all(paths.map(diskOf));
+  const device = (i) => disks[i]?.split(":")[0];
+  const temporary = disks.map((disk) => Boolean(special.tempDisks?.has(disk)));
+  return paths.map((one, i) => ({
+    folder: one,
+    refused:
+      isRefused(one, special) ||
+      Boolean(special.holders?.has(disks[i])) ||
+      temporary.slice(i).includes(true) ||
+      (i + 1 < paths.length && device(i) !== undefined && device(i + 1) !== undefined && device(i) !== device(i + 1)),
+  }));
+}
+
+/** By path alone: whether this folder is one of them, holds one, or is temporary. */
 export function isRefused(folder, { folders, temp, platform }) {
   const way = platform === "win32" ? path.win32 : path.posix;
   const key = pathKey(folder, platform);

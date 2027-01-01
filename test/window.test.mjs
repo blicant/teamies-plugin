@@ -123,7 +123,7 @@ test("the waiting program gives a new chat's hook a moment, and then asks", asyn
   await sleep(200);
   assert.equal(teamies.asked().length, 0);
   fs.mkdirSync(chatDir(dir, CHAT), { recursive: true });
-  fs.writeFileSync(path.join(chatDir(dir, CHAT), "window.json"), JSON.stringify("A".repeat(16)));
+  fs.writeFileSync(path.join(chatDir(dir, CHAT), "window.json"), JSON.stringify({ window: "A".repeat(16) }));
   await until(() => teamies.asked().length, "a question");
   assert.equal(teamies.asked()[0].window, "A".repeat(16));
   program.stop();

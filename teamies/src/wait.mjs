@@ -246,9 +246,9 @@ export function startWaiting({
       ? openedAt > 0 && now - openedAt >= times.renew
       : now >= noLineBefore;
     try {
-      const window = await windowSoon(dir, chat, looked ? 0 : times.window);
+      const note = await windowSoon(dir, chat, looked ? 0 : times.window);
       looked = true;
-      const question = (body) => call(key, "waiting", { chat, pass, ...body }, undefined, undefined, window);
+      const question = (body) => call(key, "waiting", { chat, pass, ...body }, undefined, undefined, note?.window);
       let answer = await question(recover ? { resume: true } : {});
       // A server from before recovery accepts only the old request.
       if (!ended && recover && answer.status === 400) {
@@ -259,7 +259,7 @@ export function startWaiting({
       heardBack(answer.status, answer.body?.on === true);
       await heard(answer, key.key, pass);
       // Its person said Yes where this chat is open.
-      if (answer.keep) await keep(dir, chat, answer.keep).catch(() => {});
+      if (answer.keep) await keep(dir, chat, note, answer.keep).catch(() => {});
     } catch {
       heardBack(0, false);
       laterAgain();

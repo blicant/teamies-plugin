@@ -40,9 +40,10 @@ const ago = (ms) => ms < 90_000 ? "just now" : ms < 5_400_000
 
 /** Where the chat is open, in fixed words: no name, id or path. */
 function placeIn(read) {
-  const window = read("window.json");
-  const folder = read("folder.json");
-  if (window === null || window === false) return "not known, so tasks of any project may start here";
+  const first = read("window.json");
+  const kept = read("window-kept.json");
+  const { window, folder } = (first && kept?.from === first.window ? kept.note : first) || {};
+  if (!window) return "not known, so tasks of any project may start here";
   if (!folder) return String(window).includes(".") ? "a repository on a server" : "no place, such as your home folder or a temporary one";
   return {
     adds: "a folder without teamies.json yet",

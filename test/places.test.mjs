@@ -9,9 +9,10 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { storeDir } from "../teamies/src/folders.mjs";
-import { cleanName, keepPlace, placeOf as look } from "../teamies/src/place.mjs";
+import { cleanName } from "../teamies/src/folder-name.mjs";
+import { keepPlace, placeOf as look } from "../teamies/src/place.mjs";
 import { FILE, idIn, textOf } from "../teamies/src/place-file.mjs";
-import { isRefused, pathKey, shellFolders, specialFolders, userDirs } from "../teamies/src/refused.mjs";
+import { isRefused, levelsOf, pathKey, shellFolders, specialFolders, userDirs } from "../teamies/src/refused.mjs";
 import { markOf } from "../teamies/src/repository.mjs";
 
 const windows = process.platform === "win32";
@@ -35,7 +36,10 @@ const folder = (...names) => {
 const put = (where, text) => fs.writeFileSync(path.join(where, FILE), text);
 const fileIn = (where) => fs.readFileSync(path.join(where, FILE), "utf8");
 const placeOf = (where, over = {}) => look(where, store, { special: { ...special, ...over } });
-const keep = (where, ...tokens) => keepPlace(where, tokens, store, { special });
+/** `<id>:<when>`, with the folder's own id before it, as Teamies sends it. */
+const token = (short, own = short.split(":")[0]) => `${own}:${short}`;
+const keep = (where, ...short) => keepPlace(where, short.map((one) => token(one)), store, { special });
+const list = () => JSON.parse(fs.readFileSync(path.join(store, "folders.json"), "utf8"));
 const fits = ({ window }, key) => {
   const [salt, ...marks] = window.split(".");
   return marks.includes(markOf(salt, key));
@@ -51,14 +55,17 @@ test("a folder has an id of its own before any file, the same each time", async 
   const dock = folder("DockGame");
   const place = await placeOf(dock);
   assert.match(place.folder.id, /^[a-f0-9]{32}$/);
-  assert.deepEqual({ ...place.folder, id: "" }, { root: dock, id: "", file: "adds", name: "DockGame" });
+  const { id, ids, ...rest } = place.folder;
+  assert.deepEqual(rest, { root: dock, file: "adds", name: "DockGame" });
+  assert.deepEqual(ids, [id]);
   assert.equal(place.repository, null);
   assert.ok(fitsId(place, place.folder.id));
   assert.equal((await placeOf(dock)).folder.id, place.folder.id);
   assert.notEqual((await placeOf(folder("SpaceGame"))).folder.id, place.folder.id);
-  // Looking writes nothing into the folder, and keeps no list of it.
+  // Looking writes nothing into the folder, and keeps no note of it.
   assert.deepEqual(fs.readdirSync(dock), []);
-  assert.deepEqual(fs.readdirSync(store), ["secret.json"]);
+  assert.deepEqual(fs.readdirSync(store).sort(), ["folders.json", "secret.json"]);
+  assert.deepEqual(list(), { since: 0, folders: [] });
   // Another computer can't work it out from the path.
   const elsewhere = await look(dock, path.join(root, "another computer"), { special });
   assert.notEqual(elsewhere.folder.id, place.folder.id);
@@ -104,7 +111,7 @@ test("the nearest one counts, upward from a subfolder", async () => {
   const dock = folder("DockGame");
   put(dock, textOf(ID));
   const source = folder("DockGame", "Source", "Ships");
-  assert.deepEqual((await placeOf(source)).folder, { root: dock, id: ID, file: "there", name: "DockGame" });
+  assert.deepEqual((await placeOf(source)).folder, { root: dock, id: ID, ids: [ID], file: "there", name: "DockGame" });
   put(path.join(dock, "Source"), textOf(OTHER));
   assert.equal((await placeOf(source)).folder.id, OTHER);
   assert.equal((await placeOf(dock)).folder.id, ID);
@@ -251,8 +258,11 @@ test("other letters, spaces and a long name", async () => {
     assert.equal(await keep(made, `${place.id}:1`), "added");
     assert.equal((await placeOf(made)).folder.id, place.id);
   }
-  assert.equal(cleanName("Dock\u202e Game\n\u200b"), "Dock Game");
-  assert.equal(cleanName("\u200b"), "Folder");
+  const examples = JSON.parse(fs.readFileSync(new URL("folder-name-examples.json", import.meta.url), "utf8"));
+  for (const [raw, kept] of examples) {
+    assert.equal(cleanName(raw), kept, JSON.stringify(raw));
+    assert.equal(cleanName(kept), kept);
+  }
   assert.equal(cleanName("🎮".repeat(99)), "🎮".repeat(60));
 });
 
@@ -351,12 +361,12 @@ test("nothing is offered or written in the folders that are nobody's project", a
   assert.equal(place.folder.root, game);
   assert.ok(!fitsId(place, ID));
   const refused = { special: { ...special, ...over } };
-  assert.equal(await keepPlace(where.temporary, [`${ID}:1`], store, refused), null);
+  assert.equal(await keepPlace(where.temporary, [token(`${ID}:1`)], store, refused), null);
   assert.deepEqual(fs.readdirSync(where.temporary), []);
   // Windows doesn't say where it has them: the folder fits, and that is all.
   const unsure = await placeOf(game, { ...over, sure: false });
   assert.equal(unsure.folder.file, "local");
-  assert.equal(await keepPlace(game, [`${ID}:1`], store, { special: { ...special, sure: false } }), null);
+  assert.equal(await keepPlace(game, [token(`${ID}:1`)], store, { special: { ...special, sure: false } }), null);
 });
 
 test("knows them on each system", async () => {
@@ -475,4 +485,119 @@ test("the shared folder for this user, on each system", () => {
   assert.equal(storeDir({}, "darwin", "/Users/sara"), "/Users/sara/Library/Application Support/Teamies");
   assert.equal(storeDir({}, "linux", "/home/sara"), "/home/sara/.local/share/teamies");
   assert.equal(storeDir({ XDG_DATA_HOME: "/data" }, "linux", "/home/sara"), "/data/teamies");
+});
+
+test("a worktree's folder counts only when git itself names it", async () => {
+  const dock = folder("DockGame");
+  cloned(dock);
+  git(dock, "-c", "user.name=Sara", "-c", "user.email=sara@example.com", "commit", "-q", "--allow-empty", "-m", "Start");
+  const tree = path.join(root, "tree");
+  git(dock, "worktree", "add", "-q", tree);
+  const { id } = (await placeOf(dock)).folder;
+  assert.equal((await placeOf(tree)).folder.id, id);
+  // A folder that somebody brings says it is a worktree of this one.
+  const foreign = folder("foreign");
+  for (const to of [".git/worktrees/tree", ".git"]) {
+    fs.writeFileSync(path.join(foreign, ".git"), `gitdir: ${path.join(dock, to)}\n`);
+    const place = await placeOf(foreign);
+    assert.notEqual(place.folder.id, id, to);
+    assert.ok(!fitsId(place, id), to);
+  }
+});
+
+test("another id in a folder that is known keeps the first one going", async () => {
+  // A colleague's game was copied, and the copy's new file came here by a sync.
+  const dock = folder("DockGame");
+  put(dock, textOf(ID));
+  await placeOf(dock);
+  put(dock, textOf(OTHER));
+  const place = await placeOf(dock);
+  assert.equal(place.folder.id, OTHER);
+  assert.ok(fitsId(place, OTHER) && fitsId(place, ID));
+  // Another folder that stands there by now has nothing to do with it.
+  fs.renameSync(dock, path.join(root, "away"));
+  put(folder("DockGame"), textOf("c4".repeat(16)));
+  assert.ok(!fitsId(await placeOf(dock), OTHER));
+});
+
+test("the ids that matter most are said first, and five at most", async () => {
+  const dock = folder("DockGame");
+  put(dock, textOf(ID));
+  await placeOf(dock);
+  const copy = copyOf(dock, "Copy");
+  const own = (await placeOf(copy)).folder.id;
+  cloned(copy, "https://github.com/northline/website");
+  for (let i = 0; i < 9; i++) await keep(copy, `${String(i).repeat(32)}:${i + 1}`);
+  const place = await placeOf(copy);
+  assert.equal(place.window.split(".").length, 6);
+  assert.ok(fitsId(place, ID) && fitsId(place, own) && fits(place, SITE));
+  // Of the others the newest.
+  assert.ok(fitsId(place, "8".repeat(32)) && !fitsId(place, "0".repeat(32)));
+});
+
+test("many programs at once lose nothing of the list", async () => {
+  const dock = folder("DockGame");
+  const { id } = (await placeOf(dock)).folder;
+  const others = Array.from({ length: 6 }, (_, i) => folder(`game ${i}`));
+  for (const one of others) put(one, textOf(ID));
+  await Promise.all([keep(dock, `${id}:1`), ...others.map((one) => placeOf(one)), keep(dock, `${id}:1`)]);
+  const { folders } = list();
+  assert.equal(folders.length, 7);
+  assert.equal(folders.find((one) => one.root === dock).done.length, 1);
+  assert.ok(!fs.existsSync(path.join(store, "folders.lock")));
+  // One that was left behind doesn't hold anybody up for long.
+  const lock = path.join(store, "folders.lock");
+  fs.mkdirSync(lock);
+  assert.equal(await keep(others[0], `${OTHER}:2`), null);
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(lock, old, old);
+  assert.equal(await keep(others[0], `${OTHER}:2`), "local");
+});
+
+test("a deleted file stays away, also when the list was lost or is full", async () => {
+  const dock = folder("DockGame");
+  const { id } = (await placeOf(dock)).folder;
+  const now = Date.now();
+  assert.equal(await keep(dock, `${id}:${now - 5_000}`), "added");
+  fs.rmSync(path.join(dock, FILE));
+  fs.writeFileSync(path.join(store, "folders.json"), "{ broken");
+  assert.equal(await keep(dock, `${id}:${now - 5_000}`), null);
+  assert.deepEqual(fs.readdirSync(dock), []);
+  // A new Yes still counts.
+  assert.equal(await keep(dock, `${id}:${Date.now() + 60_000}`), "added");
+  fs.rmSync(path.join(dock, FILE));
+  // Two hundred others: those that are gone make room first.
+  const { since, folders } = list();
+  const gone = Array.from({ length: 199 }, (_, i) => ({ root: path.join(root, `gone ${i}`), id: ID, also: [], left: [], done: [] }));
+  fs.writeFileSync(path.join(store, "folders.json"), JSON.stringify({ since, folders: [...folders, ...gone] }));
+  const made = [folder("one more"), folder("and one")];
+  for (const one of made) put(one, textOf(OTHER));
+  for (const one of made) await placeOf(one);
+  assert.equal(list().folders.length, 200);
+  assert.ok(list().folders.some((one) => one.root === dock));
+  // All are there: the original that has to go takes its Yes along.
+  const there = Array.from({ length: 200 }, (_, i) => ({ root: folder(`there ${i}`), id: null, also: [], left: [], done: [] }));
+  const [mine] = list().folders;
+  fs.writeFileSync(path.join(store, "folders.json"), JSON.stringify({ since: 0, folders: [mine, ...there.slice(1)] }));
+  await placeOf(made[1]);
+  assert.ok(!list().folders.some((one) => one.root === dock));
+  assert.equal(await keep(dock, mine.done.at(-1).slice(33)), null);
+  assert.deepEqual(fs.readdirSync(dock), []);
+});
+
+test("a folder as the disk knows it, and where another disk begins", async (t) => {
+  const desktop = folder("home", "Desktop");
+  const way = path.join(root, "way in");
+  fs.symlinkSync(desktop, way, windows ? "junction" : undefined);
+  const env = windows ? process.env : { XDG_CONFIG_HOME: path.join(root, "none") };
+  const known = await specialFolders(store, { env, home: path.join(root, "home"), tmp: path.join(root, "temp") });
+  // Only the disk's own number is left to tell.
+  const byDisk = { ...known, folders: [], temp: [], tempDisks: new Set() };
+  const refused = async (one) => (await levelsOf(one, byDisk))[0].refused;
+  assert.ok(await refused(desktop));
+  assert.ok(await refused(root));
+  assert.ok(!(await refused(folder("home", "Desktop", "DockGame"))));
+  if (!fs.existsSync("/dev/shm") || !fs.existsSync("/proc/self")) return t.skip("no second disk here");
+  const other = { ...byDisk, holders: new Set() };
+  assert.ok((await levelsOf("/dev/shm", other))[0].refused);
 });

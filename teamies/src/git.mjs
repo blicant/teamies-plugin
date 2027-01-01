@@ -107,10 +107,26 @@ export function mainRemote(settings, head, remotes) {
   return remotes.has(name) ? name : null;
 }
 
+const real = (file) => fs.realpath(file).catch(() => null);
+
+/**
+ * The folder that has the repository, for a worktree of it, else `folder`.
+ * Only if git's own note in the repository names this very folder: a `.git`
+ * that somebody brings could point to any folder here, and would then pass
+ * for it.
+ */
+async function homeOf(folder, git, top) {
+  if (git === top || path.basename(top) !== ".git") return folder;
+  const back = (await read(path.join(git, "gitdir")))?.trim();
+  if (!back || isRemotePath(back)) return folder;
+  const [named, own] = await Promise.all([real(path.resolve(git, back)), real(path.join(folder, ".git"))]);
+  return named && named === own ? path.dirname(top) : folder;
+}
+
 /**
  * What git's settings say of the repository whose top is `folder`: all
- * addresses, the main one, and git's own folder, which its worktrees share.
- * Null: no repository has its top here.
+ * addresses, the main one, and the folder its worktrees belong to. Null: no
+ * repository has its top here.
  */
 export async function repositoryAt(folder) {
   const git = await gitFolder(folder);
@@ -127,5 +143,5 @@ export async function repositoryAt(folder) {
   // The ones that matter most come first, should there be too many.
   const first = [main, "origin", "upstream"].filter((name) => remotes.has(name));
   const addresses = [...new Set([...first, ...remotes.keys()])].flatMap((name) => remotes.get(name));
-  return { addresses, main: remotes.get(main)?.[0] ?? null, git: top };
+  return { addresses, main: remotes.get(main)?.[0] ?? null, home: await homeOf(folder, git, top) };
 }

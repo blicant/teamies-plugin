@@ -55,25 +55,30 @@ export async function readPlaceFile(folder) {
   }
 }
 
-/** Writes a new file, and never over anything. False: it isn't possible. */
+const partOf = (folder) => path.join(folder, `${FILE}.${randomBytes(4).toString("hex")}`);
+
+/**
+ * Writes a new file, whole or not at all, and never over anything. False: it
+ * isn't possible.
+ */
 export async function addPlaceFile(folder, id) {
   const file = path.join(folder, FILE);
-  let open;
+  const part = partOf(folder);
   try {
-    open = await fs.open(file, "wx", 0o644);
+    await fs.writeFile(part, textOf(id), { flag: "wx", mode: 0o644 });
+    try {
+      await fs.link(part, file);
+    } catch (error) {
+      if (error.code === "EEXIST") throw error;
+      // A disk without links.
+      await fs.copyFile(part, file, constants.COPYFILE_EXCL);
+    }
+    return true;
   } catch {
     // Something is there by now, or this folder takes no file.
     return (await readPlaceFile(folder).catch(() => null))?.id === id;
-  }
-  try {
-    await open.writeFile(textOf(id));
-    return true;
-  } catch {
-    // A full disk: no half of a file stays behind.
-    await fs.rm(file, { force: true }).catch(() => {});
-    return false;
   } finally {
-    await open.close().catch(() => {});
+    await fs.rm(part, { force: true }).catch(() => {});
   }
 }
 
@@ -82,7 +87,7 @@ export async function addPlaceFile(folder, id) {
  * place of its own. Only while it still has the id it was copied with.
  */
 export async function changePlaceFile(folder, from, id) {
-  const part = path.join(folder, `${FILE}.${randomBytes(4).toString("hex")}`);
+  const part = partOf(folder);
   try {
     await fs.writeFile(part, textOf(id), { flag: "wx", mode: 0o644 });
     if ((await readPlaceFile(folder))?.id !== from) return false;

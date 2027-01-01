@@ -39,10 +39,10 @@ export async function call({ origin, key }, name, body, timeout = 15_000, reason
 }
 
 /**
- * `keep <id>:<time> …`: its person said Yes, so these ids stand for the
- * folder the chat is open in. Anything else says nothing.
+ * `keep <the folder's id>:<the id to keep>:<time> …`: its person said Yes in
+ * the folder that this call named. Anything else says nothing.
  */
-const KEEP = /^keep((?: [a-f0-9]{32}:\d{1,16}){1,5})$/;
+const KEEP = /^keep((?: [a-f0-9]{32}:[a-f0-9]{32}:\d{1,16}){1,5})$/;
 export const tokensIn = (value) => KEEP.exec(value ?? "")?.[1].trim().split(" ") ?? [];
 
 /** After "too many calls": what Teamies asked for, and never under a minute. */

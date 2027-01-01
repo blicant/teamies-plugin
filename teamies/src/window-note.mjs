@@ -1,84 +1,98 @@
 // Which place this chat's window is open in (place.mjs), worked out once when
 // the chat starts and kept in its own folder, so that the waiting program and
 // the AI say the same:
-//   window.json      the coded value, or false when nothing can be said
-//   repository.json  the name of the repository, for the AI
-//   folder.json      the folder's id, name and path. The path never leaves
-//                    this computer, and the rest goes to Teamies alone
+//   window.json      the coded value, the name of the repository for the AI,
+//                    and the folder's path, ids and name, in one piece; or
+//                    false when nothing can be said. The path never leaves
+//                    this computer, and ids and name go to Teamies alone
+//   window-kept.json the same after something was done in the folder. It
+//                    counts only for the value it came from, so it never
+//                    stands over what a new start of the chat has found
 //   kept             what was done in the folder after a Yes, until it is said
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { remove } from "./files.mjs";
+import { allDone, openStore, storeDir } from "./folders.mjs";
 import { isFolder, keepIn, readWindow } from "./place.mjs";
 import { WINDOW, isName } from "./repository.mjs";
 import { chatDir, readJson, writeJson } from "./state.mjs";
 
-const file = (dir, chat) => path.join(chatDir(dir, chat), "window.json");
-const nameFile = (dir, chat) => path.join(chatDir(dir, chat), "repository.json");
-const folderFile = (dir, chat) => path.join(chatDir(dir, chat), "folder.json");
-const keptFile = (dir, chat) => path.join(chatDir(dir, chat), "kept");
+const fileOf = (name) => (dir, chat) => path.join(chatDir(dir, chat), name);
+const noteFile = fileOf("window.json");
+const keptNote = fileOf("window-kept.json");
+const keptFile = fileOf("kept");
 /** The value changed in a chat that is open, so the AI hears it once more. */
-const newFile = (dir, chat) => path.join(chatDir(dir, chat), "new-window");
+const newFile = fileOf("new-window");
 
-/** Null: nobody has looked yet. False: nothing to say. */
-function known(dir, chat) {
-  const value = readJson(file(dir, chat));
-  return value === false || (typeof value === "string" && WINDOW.test(value)) ? value : null;
+/** One that was written whole by us; null for anything else. */
+function checked(note) {
+  if (typeof note?.window !== "string" || !WINDOW.test(note.window)) return null;
+  const { window, repository = null, folder = null } = note;
+  return { window, repository: isName(repository) ? repository : null, folder: isFolder(folder) ? folder : null };
+}
+
+/**
+ * What the chat says of its window now: null while nobody has looked, false
+ * when there is nothing to say. `base` is the value of its last start.
+ */
+function noteOf(dir, chat) {
+  const first = readJson(noteFile(dir, chat));
+  if (first === false) return false;
+  const note = checked(first);
+  if (!note) return null;
+  const kept = readJson(keptNote(dir, chat));
+  return { ...((kept?.from === note.window && checked(kept.note)) || note), base: note.window };
 }
 
 /** The hook's event names the folder the chat works in. */
 export async function noteWindow(dir, chat, event) {
-  const place = await readWindow(dir, event.cwd);
-  // The other programs wait for the value, so it comes last.
-  writeJson(nameFile(dir, chat), place?.repository ?? false);
-  writeJson(folderFile(dir, chat), place?.folder ?? false);
-  writeJson(file(dir, chat), place?.window ?? false);
+  writeJson(noteFile(dir, chat), (await readWindow(dir, event.cwd)) ?? false);
 }
 /** An old chat that Codex took up again without a start. */
 export const noteWindowOnce = async (dir, chat, event) =>
-  known(dir, chat) === null ? noteWindow(dir, chat, event) : undefined;
+  noteOf(dir, chat) === null ? noteWindow(dir, chat, event) : undefined;
 
-export const windowFor = (dir, chat) => known(dir, chat) || undefined;
+/** For a call to Teamies: `window` goes along, and the whole goes to `keep`. */
+export const windowNote = (dir, chat) => noteOf(dir, chat) || undefined;
+export const windowFor = (dir, chat) => windowNote(dir, chat)?.window;
 
 /** For the waiting program, which can be there before the hook has looked. */
 export async function windowSoon(dir, chat, ms = 3_000) {
   const end = Date.now() + ms;
-  while (known(dir, chat) === null && Date.now() < end) await sleep(50);
-  return windowFor(dir, chat);
+  while (noteOf(dir, chat) === null && Date.now() < end) await sleep(50);
+  return windowNote(dir, chat);
 }
 
-const folderFor = (dir, chat) => {
-  const folder = readJson(folderFile(dir, chat));
-  return isFolder(folder) ? folder : null;
-};
-
 /** What Teamies hears of the folder after it asked: never the path. */
-export function placeHeader(dir, chat) {
-  const folder = folderFor(dir, chat);
-  if (!folder) return undefined;
-  const name = Buffer.from(folder.name).toString("base64url");
-  return `folder;${folder.id};${folder.file};${name}`;
+export function placeHeader(note) {
+  if (!note?.folder) return undefined;
+  const { id, file, name } = note.folder;
+  return `folder;${id};${file};${Buffer.from(name).toString("base64url")}`;
 }
 
 /**
- * Its person said Yes: the ids are kept in the folder this chat noted itself.
+ * Its person said Yes in the folder that a call named: `note` is what that
+ * call said, and each token names one of that folder's ids. The same chat can
+ * be open elsewhere by the time the answer comes, and then nothing is done.
  * From then on the waiting program says the new value. A failure is no loss:
  * Teamies says it again with the next call.
  */
-export async function keep(dir, chat, tokens) {
-  const folder = folderFor(dir, chat);
-  if (!folder || !tokens?.length) return;
-  const done = await keepIn(dir, folder.root, tokens);
-  if (!done) return;
+export async function keep(dir, chat, note, tokens = []) {
+  const folder = note?.folder;
+  const mine = folder ? tokens.filter((token) => folder.ids.includes(token.split(":")[0])) : [];
+  const isHere = () => windowNote(dir, chat)?.base === note.base;
+  // Teamies says the same with each answer, so mostly nothing is left to do.
+  if (!mine.length || !isHere() || allDone(openStore(storeDir(), dir), folder.root, mine)) return;
+  const at = { note: noteFile(dir, chat), window: note.base, root: folder.root };
+  const done = await keepIn(dir, at, mine);
+  if (!done || !isHere()) return;
   writeJson(keptFile(dir, chat), done);
-  // A chat knows its folder by the top one too, so the same place is found.
-  const before = windowFor(dir, chat);
-  await noteWindow(dir, chat, { cwd: folder.root });
+  const now = await readWindow(dir, folder.root);
   // Nothing could be read this moment: the old value is still a good one.
-  if (!windowFor(dir, chat) && before) writeJson(file(dir, chat), before);
+  if (now) writeJson(keptNote(dir, chat), { from: note.base, note: now });
   // A copy got an id of its own, so the AI's value names the first folder too.
-  if (done === "changed") writeJson(newFile(dir, chat), true);
+  if (now && done === "changed") writeJson(newFile(dir, chat), { from: note.base });
 }
 
 const KEPT = {
@@ -96,20 +110,22 @@ export function keptNotice(dir, chat) {
 
 /** After a change in an open chat: the new value, once. */
 export function withNewWindow(dir, chat, answer) {
-  if (!readJson(newFile(dir, chat))) return answer;
+  const changed = readJson(newFile(dir, chat));
+  if (!changed) return answer;
   remove(newFile(dir, chat));
+  // The chat started anew meanwhile, and has heard the right value there.
+  if (windowNote(dir, chat)?.base !== changed.from) return answer;
   return withWindow(dir, chat, answer, "UserPromptSubmit");
 }
 
 /** The sentence for the AI, added to the hook's own answer, if any. */
 export function withWindow(dir, chat, answer, hookEventName = "SessionStart") {
-  const window = windowFor(dir, chat);
+  const { window, repository: name } = windowNote(dir, chat) ?? {};
   if (!window) return answer;
   const note =
     `Teamies plugin window value: "${window}". Send it unchanged as window with next_task, get_task_context and start_work, ` +
     "if those tools have that field, and give it to helpers that call them. It says in code which place this chat is open in. " +
     "Take it from the newest note of this plugin only, and don't display it.";
-  const name = readJson(nameFile(dir, chat));
   // A suggestion for the person, in fixed words around a name of plain characters.
   const named = isName(name)
     ? ` Teamies plugin repository name: "${name}". With that value, send it unchanged as repository with next_task and start_work, ` +

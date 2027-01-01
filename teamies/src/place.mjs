@@ -9,7 +9,8 @@
 // Teamies alone, when it asks for them.
 //
 //   node place.mjs <folder>                      says where that is
-//   node place.mjs keep <folder> <id>:<time> …   keeps an id in a folder
+//   node place.mjs keep <note> <window> <folder> <token> …
+//                                                keeps an id in a folder
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { constants, realpath as realpathOf } from "node:fs";
@@ -18,17 +19,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { isCopy, openStore, ownId, recordOf, saveRecord, storeDir } from "./folders.mjs";
+import { cleanName } from "./folder-name.mjs";
+import { TOKEN, alone, isCopy, isDone, openStore, ownId, recordOf, saveRecord, storeDir } from "./folders.mjs";
 import { isRemotePath, repositoryAt } from "./git.mjs";
 import { ID, addPlaceFile, changePlaceFile, readPlaceFile } from "./place-file.mjs";
-import { isRefused, specialFolders } from "./refused.mjs";
+import { levelsOf, specialFolders } from "./refused.mjs";
 import { WINDOW, isName, isNickname, markOf, repositoryName } from "./repository.mjs";
-import { isMain } from "./state.mjs";
+import { isMain, readJson } from "./state.mjs";
 
 const LIMIT_MS = 1_000;
-const FOLDERS_MAX = 64;
 const MARKS_MAX = 5;
-const NAME_MAX = 60;
 
 /** As Teamies compares it: no repository can be called so. */
 const folderKey = (id) => `folder:${id}`;
@@ -46,12 +46,6 @@ async function realpath(folder) {
   return isRemotePath(real) ? byNode(folder) : real;
 }
 
-/** One line, without control, invisible or direction-changing characters. */
-export function cleanName(raw) {
-  const line = raw.normalize("NFC").replace(/[\p{C}\p{Z}]+/gu, " ").trim();
-  return [...line].slice(0, NAME_MAX).join("").trim() || "Folder";
-}
-
 /** What other programs leave in the top folder of a project. */
 const SIGNS = new Set([".diversion", ".hg", ".plastic", ".svn"]);
 async function isTop(folder) {
@@ -62,15 +56,13 @@ async function isTop(folder) {
   );
 }
 
-/** Upward from `folder`: the nearest file of ours or repository on a server. */
-async function lookUp(folder, refuses) {
+/** Upward from the open folder: the nearest file of ours or repository on a server. */
+async function lookUp(levels) {
   let own = null;
   let top = null;
   let repository = null;
-  let at = folder;
-  for (let i = 0; i < FOLDERS_MAX; i++) {
-    const allowed = !refuses(at);
-    if (allowed && !own && (!repository || repository.names.length === 0)) {
+  for (const { folder: at, refused } of levels) {
+    if (!refused && !own) {
       const id = (await readPlaceFile(at))?.id;
       if (id) own = { root: at, id };
     }
@@ -80,14 +72,12 @@ async function lookUp(folder, refuses) {
       if (found?.addresses.some(isNickname)) return null;
       if (found) {
         const names = [...new Set(found.addresses.map(repositoryName).filter(Boolean))];
-        repository = { root: at, git: found.git, main: found.main, names };
+        repository = { root: at, home: found.home, main: found.main, names };
       }
     }
-    if (allowed && !top && !own && !repository && (await isTop(at))) top = at;
-    const above = path.dirname(at);
+    if (!refused && !top && !own && !repository && (await isTop(at))) top = at;
     // What is above a repository on a server says nothing about it.
-    if (above === at || repository?.names.length) break;
-    at = above;
+    if (repository?.names.length) break;
   }
   return { own, top, repository };
 }
@@ -99,34 +89,43 @@ const canWrite = (folder) => fs.access(folder, constants.W_OK).then(() => true, 
  * its name, and what a Yes would do there. Null: it is a repository on a
  * server, or nobody's project.
  */
-async function folderOf(found, folder, shared, special) {
-  const { own, top, repository } = found;
+async function folderOf({ own, top, repository }, levels, shared, special) {
   if (!own && repository?.names.length) return null;
-  const root = own?.root ?? repository?.root ?? top ?? folder;
-  if (isRefused(root, special)) return null;
-  // A worktree belongs to the folder that has the repository.
-  const main = repository && path.basename(repository.git) === ".git"
-    ? await realpath(path.dirname(repository.git)) : root;
+  const root = own?.root ?? repository?.root ?? top ?? levels[0].folder;
+  if (levels.find((one) => one.folder === root)?.refused !== false) return null;
   const name = cleanName(path.basename(root));
   // Made only now: most computers never need it.
   const store = openStore(shared);
-  const mine = ownId(store, own ? root : main);
-  const known = await recordOf(store, root, own?.id ?? null);
-  const { record } = known;
+  // A worktree belongs to the folder that has the repository.
+  const home = !own && repository ? await realpath(repository.home) : root;
+  const mine = ownId(store, home);
   if (own) {
+    await alone(store, async () => {
+      const known = await recordOf(store, root, own.id);
+      const { record, disk } = known;
+      if (!known.isNew && record.id === own.id && record.disk === disk) return;
+      // The same folder has another id in its file by now, as after a sync
+      // with somebody's copy. The old one goes on counting here.
+      const before = record.id !== own.id && record.disk === disk && !record.left.includes(record.id) ? record.id : null;
+      const also = [...record.also.filter((id) => id !== own.id && id !== before), ...(before ? [before] : [])];
+      await saveRecord(store, known, { ...record, id: own.id, disk, also });
+    }).catch(() => {});
+    const known = await recordOf(store, root, own.id);
     const copy = await isCopy(store, known, own.id);
-    if (known.isNew || record.id !== own.id) saveRecord(store, known, { ...record, id: own.id });
     return {
       root, name,
       own: copy ? mine : own.id,
-      ids: [own.id, ...record.also, ...(copy ? [mine] : [])],
+      // The ones that matter most come first, should there be too many.
+      ids: [...new Set([own.id, ...(copy ? [mine] : []), ...known.record.also.toReversed()])],
       file: copy ? "changes" : "there",
     };
   }
+  const known = await recordOf(store, root, null);
+  const { record } = known;
   // The file is gone: the place stays, unless it is the copy of another one.
   const kept = record.id && !(await isCopy(store, known, record.id)) ? record.id : mine;
   const free = special.sure && !(await readPlaceFile(root)) && (await canWrite(root));
-  return { root, name, own: kept, ids: [kept, ...record.also], file: free ? "adds" : "local" };
+  return { root, name, own: kept, ids: [...new Set([kept, ...record.also.toReversed()])], file: free ? "adds" : "local" };
 }
 
 /**
@@ -141,23 +140,28 @@ export async function placeOf(folder, store = storeDir(), { special } = {}) {
     const real = await realpath(folder).catch(() => path.resolve(folder));
     if (isRemotePath(real)) return null;
     const known = special ?? (await specialFolders(store));
-    const found = await lookUp(real, (one) => isRefused(one, known));
+    const levels = await levelsOf(real, known);
+    const found = await lookUp(levels);
     if (!found) return null;
     // A whole drive is nobody's project, also one that stands for a folder.
     const isDrive = path.resolve(folder) === path.parse(path.resolve(folder)).root;
     // Without our own folder on this disk there are repositories only.
-    const place = isDrive ? null : await folderOf(found, real, store, known).catch(() => null);
-    const names = [...(place?.ids.map(folderKey) ?? []), ...(found.repository?.names ?? [])];
-    const salt = randomBytes(12).toString("base64url");
-    const marks = [...new Set(names)].slice(0, MARKS_MAX).map((name) => markOf(salt, name));
+    const place = isDrive ? null : await folderOf(found, levels, store, known).catch(() => null);
     const main = found.repository?.main && repositoryName(found.repository.main);
+    const places = place?.ids.map(folderKey) ?? [];
+    const repositories = found.repository?.names ?? [];
+    // The file's id, a copy's own and the main repository before the rest.
+    const first = place ? places.slice(0, place.file === "changes" ? 2 : 1) : [];
+    const names = [...new Set([...first, ...repositories.filter((one) => one === main), ...places, ...repositories])];
+    const salt = randomBytes(12).toString("base64url");
+    const marks = names.slice(0, MARKS_MAX).map((name) => markOf(salt, name));
     // Teamies takes a name only with its code beside it. A file was chosen by
     // somebody, so the repository isn't suggested then.
-    const named = !place && found.repository?.names.slice(0, MARKS_MAX).includes(main) && isName(main);
+    const named = !place && names.slice(0, MARKS_MAX).includes(main) && isName(main);
     return {
       window: [salt, ...marks].join("."),
       repository: named ? main : null,
-      folder: place && { root: place.root, id: place.own, file: place.file, name: place.name },
+      folder: place && { root: place.root, id: place.own, ids: place.ids, file: place.file, name: place.name },
     };
   } catch {
     return null;
@@ -166,49 +170,56 @@ export async function placeOf(folder, store = storeDir(), { special } = {}) {
 export const codeOf = async (...all) => (await placeOf(...all))?.window ?? null;
 
 /**
- * Its person said Yes: this id stands for the folder from now on. Each Yes
- * (`time`) is done once, so a file somebody deleted stays away until the next.
+ * Its person said Yes: the id of each token stands for the folder from now
+ * on. Each Yes is done once, and is noted before anything is written, so a
+ * file somebody deleted stays away until the next one. `still` is asked right
+ * before each write: whether the chat is open there even now.
+ *
  * `added`, `changed` (a copy got an id of its own), `local` (no file can be
  * written, so it counts on this computer), or null when there was nothing.
  */
-export async function keepPlace(root, tokens, shared = storeDir(), { special } = {}) {
+export async function keepPlace(root, tokens, shared = storeDir(), { special, still = () => true } = {}) {
   let outcome = null;
   // It was looked at when the chat began. A link that stands there by now
   // would lead to another folder.
   if ((await realpath(root)) !== root) return null;
   const known = special ?? (await specialFolders(shared));
+  const [level] = await levelsOf(root, known);
+  if (!known.sure || level.refused) return null;
   const store = openStore(shared);
-  for (const token of tokens) {
-    const id = token.split(":")[0];
+  const keep = async (token) => {
+    const id = token.split(":")[1];
     const now = await readPlaceFile(root);
     const turn = await recordOf(store, root, now?.id ?? null);
     const { record } = turn;
-    if (record.done.includes(token)) continue;
-    const next = { ...record, done: [...record.done, token].slice(-20) };
-    const here = () => {
-      next.also = [...new Set([...record.also, id])].slice(-20);
-      outcome = "local";
-    };
-    if (now?.id === id || record.left.includes(id)) {
-      // There already, or the copy's old one, which it has given up.
-    } else if (!known.sure || isRefused(root, known)) continue;
-    else if (!now) {
-      if (await addPlaceFile(root, id)) {
-        outcome = "added";
-        // What the folder was here before goes on counting here.
-        if (record.id && record.id !== id) next.also = [...new Set([...record.also, record.id])];
-        next.id = id;
-      } else here();
-    } else if (now.id && id === ownId(store, root) && (await isCopy(store, turn, now.id))) {
-      if (await changePlaceFile(root, now.id, id)) {
-        outcome = "changed";
-        next.left = [...record.left, now.id].slice(-20);
-        next.also = record.also.filter((one) => one !== now.id);
-        next.id = id;
-      } else here();
-    } else here();
-    saveRecord(store, turn, next);
-  }
+    if (isDone(turn, token) || !still()) return;
+    const has = now?.id === id || record.left.includes(id);
+    const also = has || (!record.id && id === ownId(store, root)) ? record.also : [...record.also.filter((one) => one !== id), id];
+    // Counts here whatever comes now, also if this program is stopped.
+    const noted = { ...record, also, done: [...record.done, token] };
+    await saveRecord(store, turn, noted);
+    if (has) return;
+    const again = () => recordOf(store, root, now?.id ?? null);
+    if (!now) {
+      if (!(await addPlaceFile(root, id))) return void (outcome = "local");
+      outcome = "added";
+      // What the folder was here before goes on counting here.
+      const before = record.id && record.id !== id ? [record.id] : [];
+      return saveRecord(store, await again(), { ...noted, id, also: [...noted.also.filter((one) => one !== id), ...before] });
+    }
+    const copy = now.id && id === ownId(store, root) && (await isCopy(store, turn, now.id));
+    if (!copy || !(await changePlaceFile(root, now.id, id))) return void (outcome = "local");
+    outcome = "changed";
+    return saveRecord(store, await again(), {
+      ...noted,
+      id,
+      left: [...record.left, now.id],
+      also: record.also.filter((one) => one !== now.id && one !== id),
+    });
+  };
+  await alone(store, async () => {
+    for (const token of tokens) if (TOKEN.test(token)) await keep(token);
+  });
   return outcome;
 }
 
@@ -229,6 +240,7 @@ const FILES = ["adds", "changes", "there", "local"];
 /** Also for what was kept of it on this computer. */
 export const isFolder = (one) =>
   typeof one?.root === "string" && path.isAbsolute(one.root) && typeof one.id === "string" && ID.test(one.id) &&
+  Array.isArray(one.ids) && one.ids.includes(one.id) && one.ids.every((id) => typeof id === "string" && ID.test(id)) &&
   FILES.includes(one.file) && typeof one.name === "string" && one.name === cleanName(one.name);
 
 /**
@@ -264,16 +276,18 @@ export const readWindow = async (dir, folder, limit = LIMIT_MS, program = undefi
   parsed(await apart(dir, [String(folder)], limit, program));
 
 const OUTCOMES = ["added", "changed", "local"];
-export async function keepIn(dir, root, tokens, limit = LIMIT_MS) {
-  const said = await apart(dir, ["keep", root, ...tokens], limit);
+/** `note`: the file with what the chat says of its window, and `window` what it said. */
+export async function keepIn(dir, { note, window, root }, tokens, limit = LIMIT_MS) {
+  const said = await apart(dir, ["keep", note, window, root, ...tokens], limit);
   return OUTCOMES.find((one) => one === said) ?? null;
 }
 
 if (isMain(import.meta.url)) {
-  const [first, root, ...tokens] = process.argv.slice(2);
+  const [first, note, window, root, ...tokens] = process.argv.slice(2);
+  const still = () => readJson(note)?.window === window;
   // A folder is always a whole path, so it is never called "keep".
   const said = first === "keep"
-    ? await keepPlace(root, tokens).catch(() => null)
+    ? await keepPlace(root, tokens, undefined, { still }).catch(() => null)
     : await placeOf(first).then((place) => place && JSON.stringify(place));
   process.stdout.write(said ?? "");
 }

@@ -38,8 +38,26 @@ export function dataOf(program) {
 const ago = (ms) => ms < 90_000 ? "just now" : ms < 5_400_000
   ? `${Math.round(ms / 60_000)} minutes ago` : `${Math.round(ms / 3_600_000)} hours ago`;
 
-function aboutChat(dir, folder, chat) {
+/** Where the chat is open, in fixed words: no name, id or path. */
+function placeIn(read) {
+  const window = read("window.json");
+  const folder = read("folder.json");
+  if (window === null || window === false) return "not known, so tasks of any project may start here";
+  if (!folder) return String(window).includes(".") ? "a repository on a server" : "no place, such as your home folder or a temporary one";
+  return {
+    adds: "a folder without teamies.json yet",
+    there: "a folder with teamies.json",
+    changes: "a copy of another folder, with the same teamies.json",
+    local: "a folder that takes no teamies.json, so it counts on this computer only",
+  }[folder.file] ?? "not known";
+}
+
+function aboutChat(folder, chat) {
   const read = (name) => readJson(path.join(folder, name));
+  return [...aboutWaiting(read, chat), `place: ${placeIn(read)}`];
+}
+
+function aboutWaiting(read, chat) {
   const start = read("start.json");
   const without = read("no-connector");
   if (!chat.runs) {
@@ -79,7 +97,7 @@ export function status(dir, now = Date.now()) {
   if (!chats.length) lines.push("No open chat of the last day.");
   chats.forEach((chat, i) => {
     lines.push(`Chat ${i + 1}, last active ${ago(now - chat.at)}`);
-    lines.push(...aboutChat(dir, chat.folder, chat).map((line) => `  ${line}`));
+    lines.push(...aboutChat(chat.folder, chat).map((line) => `  ${line}`));
   });
   return lines;
 }

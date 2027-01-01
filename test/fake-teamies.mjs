@@ -36,6 +36,8 @@ export async function fakeTeamies() {
     /** The status of every report. */
     reported: 204,
     pong: true,
+    /** What its person's Yes keeps: `keep <id>:<time>`, with each answer. */
+    keep: null,
   };
   const server = http.createServer((request, response) => {
     let text = "";
@@ -44,9 +46,12 @@ export async function fakeTeamies() {
       const name = request.url.split("/").pop();
       const body = JSON.parse(text || "{}");
       const key = request.headers.authorization;
-      fake.calls.push({ name, body, key, plugin: request.headers["x-teamies-plugin"], window: request.headers["x-teamies-window"], at: Date.now() });
+      fake.calls.push({ name, body, key, plugin: request.headers["x-teamies-plugin"], window: request.headers["x-teamies-window"], place: request.headers["x-teamies-place"], at: Date.now() });
       if (name === "chat") {
-        response.writeHead(fake.reported, fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {});
+        response.writeHead(fake.reported, {
+          ...(fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {}),
+          ...(fake.keep ? { "X-Teamies-Place": fake.keep } : {}),
+        });
         return response.end();
       }
       if (fake.stallWaiting && name === "waiting") return;
@@ -54,7 +59,10 @@ export async function fakeTeamies() {
         (fake.answers.length > 1 ? fake.answers.shift() : fake.answers[0]);
       const { status = 200, ...rest } = answer;
       const { port } = server.address();
-      response.writeHead(status, { "content-type": "application/json" });
+      response.writeHead(status, {
+        "content-type": "application/json",
+        ...(fake.keep ? { "X-Teamies-Place": fake.keep } : {}),
+      });
       response.end(
         JSON.stringify({
           on: true,

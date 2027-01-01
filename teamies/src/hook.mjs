@@ -181,12 +181,13 @@ export async function handle(event, { app, dir, address, pid, record }) {
           event.background_tasks.some((task) => task?.type === "shell")) return finishTurn(false);
       if (helpersRunning(dir, chat) || helperJustFinished(dir, chat)) return finishTurn(false);
       const reminder = remindOnce(dir, chat, event);
+      const kept = keptNotice(dir, chat);
       if (reminder && app === "claude") {
-        return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reminder.reason } };
+        return { ...kept, hookSpecificOutput: { hookEventName: "Stop", additionalContext: reminder.reason } };
       }
-      if (reminder) return reminder;
+      if (reminder) return { ...kept, ...reminder };
       await finishTurn(false);
-      return pairingNotice(dir, chat) ?? keptNotice(dir, chat);
+      return kept ?? pairingNotice(dir, chat);
     }
     case "StopFailure":
     case "Interrupt":

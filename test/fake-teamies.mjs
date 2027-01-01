@@ -31,6 +31,8 @@ export async function fakeTeamies() {
     origins: [],
     /** What the next question is answered; the last one stays. */
     answers: [{ status: 200, waiting: null }],
+    /** An answer for one chat only, or nothing for the next of those above. */
+    answerTo: () => null,
     /** The status of every report. */
     reported: 204,
     pong: true,
@@ -48,8 +50,8 @@ export async function fakeTeamies() {
         return response.end();
       }
       if (fake.stallWaiting && name === "waiting") return;
-      const answer =
-        fake.answers.length > 1 ? fake.answers.shift() : fake.answers[0];
+      const answer = fake.answerTo(body) ??
+        (fake.answers.length > 1 ? fake.answers.shift() : fake.answers[0]);
       const { status = 200, ...rest } = answer;
       const { port } = server.address();
       response.writeHead(status, { "content-type": "application/json" });

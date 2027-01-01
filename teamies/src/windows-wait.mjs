@@ -1,16 +1,18 @@
 // What the waiting program does differently beside a Codex window on Windows.
-// A task may start only while the window is certainly the one the hook found
-// and the only one that is open. When a second Codex opens, the program stays
-// but asks Teamies nothing and starts nothing; when only the first one is left,
-// it goes on by itself. It looks every 30 seconds, and again right before each
-// start.
+// A task may start only while the window is certainly the one the hook found.
+// It looks every 30 seconds, and again right before each start.
+//
+// With Codex' server the window must also be the only one that is open. When a
+// second Codex opens, the program stays but asks Teamies nothing and starts
+// nothing; when only the first one is left, it goes on by itself. A window
+// without the server runs its chat itself, so others don't matter to it.
 import fs from "node:fs";
 import path from "node:path";
 
 import { readTurn } from "./report.mjs";
 import { chatDir, isAlive, readJson, writeJson } from "./state.mjs";
 import { knownIn, startFile } from "./windows-start.mjs";
-import { isOnlyWindow, readList, watchWindow } from "./windows-window.mjs";
+import { isOnlyWindow, isStillThere, readList, watchWindow } from "./windows-window.mjs";
 
 export const TIMES = {
   beat: 30_000,
@@ -49,7 +51,8 @@ export function stayWith({ dir, chat, window, server, wanted, say, begin, gone, 
     if (wanted()) writeJson(noteFile(dir, chat), { ...before, ...what });
   };
   const judge = (rows) => {
-    sure = !over && isOnlyWindow(rows, window, { server, ...knownIn(dir) });
+    sure = !over && (direct ? isStillThere(rows, window)
+      : isOnlyWindow(rows, window, { server, ...knownIn(dir) }));
     note({ held: !sure });
     return sure;
   };

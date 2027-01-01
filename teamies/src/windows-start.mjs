@@ -61,7 +61,7 @@ export async function startOnWindows(dir, chat, event, signal, { hasQueue, progr
   const file = startFile(dir, chat);
   let start = event.hook_event_name === "SessionStart" ? null : readJson(file);
   // Looked up when the chat starts, and at a prompt only where that can have
-  // changed: no answer yet, a second window that may be closed by now, or
+  // changed: no answer yet, other windows that may be closed by now, or
   // another chat that the person wrote in meanwhile, in the same window.
   const again = !start?.status || start.status === "several" ||
     (start.status === "ready" && !hasItsWindow(dir, chat));
@@ -75,8 +75,8 @@ export async function startOnWindows(dir, chat, event, signal, { hasQueue, progr
   if (start.status !== "ready") return start.status;
   // What an earlier program of this chat noted.
   remove(path.join(chatDir(dir, chat), "waiting.json"));
-  // The only window shows the chat its person writes in. The program of the
-  // one before sees that it lost the window, and ends.
+  // A window shows the chat its person writes in. The program of the one
+  // before sees that it lost the window, and ends.
   if (chatOfWindow(dir, start.window) !== chat) startApp(dir, start.window, chat);
   const words = [program, dir, "codex", chat, start.window, start.server];
   const pid = await startAlone(process.execPath, words, {

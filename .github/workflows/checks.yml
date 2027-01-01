@@ -51,7 +51,7 @@ jobs:
   real-codex:
     name: Real Codex on Windows (${{ matrix.as }})
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

@@ -228,19 +228,21 @@ test("a black window that flashes up would be seen", real, async () => {
 
 const LINE = "Several Codex windows are open. Write check Teamies here, or keep only one open.";
 
-test("with two windows nothing starts by itself, and each says so once", real, async () => {
+test("with the server and two windows nothing starts by itself, and each says so once", real, async () => {
   const [left, right] = [await openCodex(), await openCodex({ shell: "cmd" })];
-  const both = [[left, CHAT], [right, other("d")]];
-  for (const [codex, chat] of both) {
-    await codex.hook("SessionStart", start, { chat });
+  // One server runs the hooks of both.
+  const server = await left.server();
+  const both = [CHAT, other("d")];
+  for (const chat of both) {
+    await server.hook("SessionStart", start, { chat });
     assert.deepEqual([reason(chat).status, waiterOf(data, chat)], ["several", undefined]);
   }
   keyConnected(data, readKey(data).key);
-  for (const [codex, chat] of both) {
-    const { out, ms } = await codex.hook("UserPromptSubmit", { prompt: "hello" }, { chat });
+  for (const chat of both) {
+    const { out, ms } = await server.hook("UserPromptSubmit", { prompt: "hello" }, { chat });
     assert.ok(out.includes(LINE));
     assert.ok(ms < 5_000);
-    assert.equal((await codex.hook("UserPromptSubmit", { prompt: "again" }, { chat })).out, "");
+    assert.equal((await server.hook("UserPromptSubmit", { prompt: "again" }, { chat })).out, "");
   }
   const shown = status(data).join("\n");
   assert.match(shown, /several Codex windows are open/);
@@ -249,9 +251,47 @@ test("with two windows nothing starts by itself, and each says so once", real, a
   }
   // With only one left, its next prompt is enough.
   await right.close(0);
-  await left.hook("UserPromptSubmit", { prompt: "later" });
+  await server.hook("UserPromptSubmit", { prompt: "later" });
   assert.equal(reason().status, "ready");
   assert.ok(isAlive(waiterOf(data, CHAT)));
+});
+
+test("windows without the server start their own tasks beside each other and the server", real, async () => {
+  const [left, right] = [await openCodex(), await openCodex({ shell: "cmd" })];
+  const chats = [[left, CHAT], [right, other("d")]];
+  await Promise.all(chats.map(([codex, chat]) => codex.hook("SessionStart", start, { chat })));
+  for (const [codex, chat] of chats) {
+    const { status: found, window, server } = reason(chat);
+    assert.deepEqual([found, parseInt(window, 10), server], ["ready", codex.pid, "none"]);
+  }
+  // A third one with the server. Nothing starts there, and the two go on.
+  const third = await openCodex();
+  const server = await third.server();
+  await server.hook("SessionStart", start, { chat: other("e") });
+  assert.equal(reason(other("e")).status, "several");
+  const waiters = chats.map(([, chat]) => waiterOf(data, chat));
+  keyConnected(data, readKey(data).key);
+  const tasks = new Set([CHAT, other("d"), other("e")]);
+  teamies.answerTo = ({ chat }) => tasks.delete(chat) ? { waiting: "task" } : null;
+  for (const [, chat] of chats) settle(chat);
+  const sent = () => fs.existsSync(queued) ? fs.readFileSync(queued, "utf8").match(/^[0-9a-f-]{36}$/gm) : [];
+  await until(() => sent().length === 2, "both tasks", 30_000);
+  assert.deepEqual(sent().sort(), [CHAT, other("d")].sort());
+  assert.deepEqual([...tasks], [other("e")]);
+
+  // One closes: its program ends, and the other one never notices.
+  await right.close(0);
+  await until(() => !isAlive(waiters[1]), "the end of one", 30_000);
+  assert.ok(isAlive(waiters[0]));
+  assert.ok(!status(data).some((line) => line.includes("starts nothing while")));
+
+  // "/new" in the other one, and then back by "/resume".
+  for (const [source, chat] of [["startup", other("d")], ["resume", CHAT]]) {
+    await left.hook("SessionStart", { source }, { chat });
+    assert.equal(parseInt(reason(chat).window, 10), left.pid);
+    assert.equal(chatOfWindow(data, reason(chat).window), chat);
+    await until(() => status(data).filter((line) => line.includes("waiting program: running")).length === 1, "one program", 40_000);
+  }
 });
 
 test("a second window holds the program that already waits, until it is closed", real, async (t) => {

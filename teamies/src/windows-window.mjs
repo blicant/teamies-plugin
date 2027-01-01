@@ -7,9 +7,10 @@
 // start time, and a parent is one only if it started first.
 //
 // Since 0.180 one Codex server in the background runs the hooks of all open
-// windows, unless Codex was started with --no-daemon or as administrator. Then
-// nothing leads from a hook to its window. So for now a window is certain only
-// while it is the only one that is open, however it was started.
+// windows. Then nothing leads from a hook to its window, and a window is
+// certain only while it is the only one that is open. A Codex without the
+// server (--no-daemon, or opened as administrator) runs its own hooks, so
+// their parents lead to it, whatever else is open.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -108,9 +109,9 @@ function openWindows(rows, kin, { recorded = () => false, ours = () => false, se
 
 /**
  * The chat's window, or why there is none that is certain:
- *   unlinked  no Codex above the hook, or one whose start can't be explained
+ *   unlinked  no Codex above the hook
  *   program   another program or a script opened this Codex, not a person
- *   several   more than one Codex is open, so nothing starts by itself
+ *   several   the server runs this chat, and more than one Codex is open
  */
 export function chooseWindow(rows, { self, server = false, ...known }) {
   const kin = family(rows);
@@ -120,19 +121,22 @@ export function chooseWindow(rows, { self, server = false, ...known }) {
   let above = parentOf(hook);
   while (above && above.name !== CODEX) above = parentOf(above);
   if (!above) return { why: "unlinked" };
-  const persons = isPersons(above, kin);
   const inBackground = known.recorded?.(above) || parentOf(above)?.name === CODEX;
-  const direct = !server && !inBackground;
-  if (direct && !persons) return { why: "program" };
-  // A Codex that only inherited the server's surroundings.
-  if (!direct && persons && !inBackground) return { why: "unlinked" };
-  const open = openWindows(rows, kin, { ...known, server: direct ? null : above });
+  // Codex starts its server itself, so a person's Codex never is the server,
+  // also when it was opened where the server's surroundings are still set.
+  if (!inBackground && isPersons(above, kin)) return { window: above, direct: true, server: null };
+  if (!inBackground && !server) return { why: "program" };
+  const open = openWindows(rows, kin, { ...known, server: above });
   if (open.length > 1) return { why: "several" };
   if (!open.length || !isPersons(open[0], kin)) return { why: "program" };
-  return { window: open[0], direct, server: direct ? null : above };
+  return { window: open[0], direct: false, server: above };
 }
 
-/** Whether this window is still there, and still the only one. */
+/** Whether this window is still there, whatever else is open. */
+export const isStillThere = (rows, window) =>
+  [...rows.values()].some((row) => row.name === CODEX && windowName(row) === window);
+
+/** Whether it is still there, and still the only one: with the server. */
 export function isOnlyWindow(rows, window, { server, ...known }) {
   const named = [...rows.values()].find((row) => windowName(row) === server) ?? null;
   const open = openWindows(rows, family(rows), { ...known, server: named });

@@ -30,7 +30,7 @@ node test\windows\real-codex.mjs server > out.txt 2>&1
 ren code.part code.txt
 "@
 Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/d', '/c', "$work\run.cmd" -WorkingDirectory $work -LoadUserProfile -Credential (New-Object PSCredential 'ordinary', $word)
-$end = (Get-Date).AddMinutes(8)
+$end = (Get-Date).AddMinutes(14)
 while (-not (Test-Path "$work\code.txt") -and (Get-Date) -lt $end) { Start-Sleep 2 }
 Get-Content "$work\out.txt" -Encoding utf8
 if (-not (Test-Path "$work\code.txt")) { throw 'It took too long' }

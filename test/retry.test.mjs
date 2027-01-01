@@ -174,6 +174,20 @@ test("a chat that ended before the beginning needs no program", async (t) => {
   assert.equal(log[0], "leave");
 });
 
+test("a window without the server goes on beside others, and ends with its own", async (t) => {
+  let rows = two;
+  const { dir, looks, log, more } = beside(t, { server: "none", list: async () => rows });
+  looks[0].listed(two);
+  await until(() => log.length, "the beginning");
+  assert.deepEqual([more().sure(), isHeld(dir, CHAT)], [true, false]);
+  await more().say("task");
+  // Only the other one is left: this number is no longer our window.
+  rows = new Map([...two].filter(([pid]) => pid !== process.pid));
+  await assert.rejects(more().say("another"));
+  assert.equal(more().sure(), false);
+  assert.deepEqual(log, ["begin", "task"]);
+});
+
 test("a Codex without the server waits for its first turn to be over for a while", async (t) => {
   const { dir, looks, log } = beside(t, { server: "none" });
   setTurn(dir, CHAT, "busy");

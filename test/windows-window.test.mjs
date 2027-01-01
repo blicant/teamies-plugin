@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { chooseWindow, isOnlyWindow, parseList, recordedServers, startedAt, windowName } from "../teamies/src/windows-window.mjs";
+import { chooseWindow, isOnlyWindow, isStillThere, parseList, recordedServers, startedAt, windowName } from "../teamies/src/windows-window.mjs";
 
 /** [number, parent, name, second it started in] */
 const list = (...rows) => parseList([
@@ -41,14 +41,24 @@ test("a list that was cut or has an odd line is no list", () => {
   for (const text of ["", line, `${line}\r\n13 4`, `13 4\r\nend`, "end"]) assert.equal(parseList(text), null);
 });
 
-test("without the server one window is certain, and two are not", () => {
-  const one = [...DESKTOP, ...terminal(100), ...hookBelow(102)];
-  const { window, direct, server } = choose(list(...one));
-  assert.deepEqual([window.pid, direct, server], [102, true, null]);
-  assert.equal(pick(list(...one, ...terminal(110))), "several");
-  // The server another Codex left running is no window.
-  const recorded = ({ pid }) => pid === 200;
-  assert.equal(pick(list(...one, [200, 199, "codex.exe"]), { recorded }), 102);
+test("without the server each window is certain, whatever else is open", () => {
+  const [left, right] = [terminal(100), terminal(110)];
+  const withServer = [[120, 20, "powershell.exe"], [121, 120, "codex.exe"], [200, 121, "codex.exe"]];
+  const others = [[40, 10, "Codex.exe"], [41, 39, "codex.exe"], ...terminal(130)];
+  for (const more of [[], withServer, [...withServer, ...others]]) {
+    const rows = [...DESKTOP, ...left, ...right, ...more];
+    for (const own of [102, 112]) {
+      // Also where the server's surroundings are still set.
+      for (const set of [{}, underServer]) {
+        const { window, direct, server } = choose(list(...rows, ...hookBelow(own)), set);
+        assert.deepEqual([window.pid, direct, server], [own, true, null]);
+      }
+    }
+  }
+  // The chats of the server stay uncertain beside them, one or two of them.
+  const one = [...DESKTOP, ...left, ...withServer, ...hookBelow(200)];
+  assert.equal(pick(list(...one), underServer), "several");
+  assert.equal(pick(list(...one, ...terminal(130)), underServer), "several");
 });
 
 test("with the server one window is certain, and two are not", () => {
@@ -130,11 +140,6 @@ test("only the server's own notes make another background program known", () => 
   assert.equal(pick(list(...later), { ...underServer, recorded }), 112);
 });
 
-test("a window that only inherited the server's surroundings isn't the server", () => {
-  const rows = [...DESKTOP, ...terminal(100), ...terminal(110), ...hookBelow(112)];
-  assert.equal(pick(list(...rows), underServer), "unlinked");
-});
-
 test("a window that waits stays certain only while it is the only one", () => {
   const one = [...DESKTOP, ...terminal(100), server];
   const rows = list(...one);
@@ -151,6 +156,15 @@ test("a window that waits stays certain only while it is the only one", () => {
   const later = list(...DESKTOP, ...terminal(100), [400, 399, "codex.exe"]);
   assert.equal(isOnlyWindow(later, mine, { server: its }), false);
   assert.equal(isOnlyWindow(later, mine, { server: its, recorded: ({ pid }) => pid === 400 }), true);
+});
+
+test("a window without the server stays certain by its number, name and start", () => {
+  const rows = list(...DESKTOP, ...terminal(100), ...terminal(110), server);
+  const mine = windowName(rows.get(102));
+  assert.equal(isStillThere(rows, mine), true);
+  assert.equal(isStillThere(rows, mine.replace(/.$/, "9")), false);
+  assert.equal(isStillThere(list(...DESKTOP, [100, 20, "powershell.exe"], [102, 100, "node.exe"]), mine), false);
+  assert.equal(isStillThere(list(...DESKTOP, ...terminal(110)), mine), false);
 });
 
 test("a window of Windows Terminal, of the Start menu or of a batch file", () => {

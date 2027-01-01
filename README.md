@@ -10,7 +10,7 @@ Teamies is a work management app. With this plugin, Claude Code and Codex work o
 | ---------------------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
 | Take tasks, log, ask, finish, read messages          | Yes                            | Yes                                                        |
 | Show helper (sub-agent) activity and short titles    | Yes                            | Yes                                                        |
-| Begin by itself when you give it something           | While a chat is open and idle  | While the chat's window is open and idle. On Windows only while it is the only Codex window  |
+| Begin by itself when you give it something           | While a chat is open and idle  | While the chat's window is open and idle. On Windows with one window, or several opened with `--no-daemon`  |
 
 **Several products with one agent.** Open one window for each, in its own repository. When the agent starts its first task of a project, Teamies asks you once whether that project’s tasks should always start there. Where the project’s setup in Teamies names a repository, its tasks start by themselves only in a window that is open in that repository or a fork with it as a remote. Other windows leave those tasks alone. Name a task by its number or link to start it in any window. Projects without a repository work as before. So does a window whose remotes the plugin can’t read, or one that uses a host nickname from your SSH settings.
 
@@ -26,7 +26,15 @@ Beginning by itself in Codex uses `codex queue` when available. Everything else 
 
 The plugin checks terminal processes, their parent IDs, terminal names and working folders locally. It sends none of these to Teamies.
 
-**Codex on Windows.** A task starts by itself while exactly one Codex window is open, in the chat you last wrote in there. Codex runs the hooks of all its windows in one server in the background, so with several windows the plugin can’t be certain which one a chat is in, and then nothing starts by itself: each chat says so once, and **check Teamies** always works. It looks every 30 seconds and again right before each start. A window that was waiting stays quiet while a second one is open, and goes on by itself within a minute after that one is closed. The Codex desktop app counts as a second window, the Codex extension of an editor doesn’t. Open Codex in a terminal the plugin knows, such as Windows Terminal, PowerShell, the command prompt or the terminal in VS Code. For all this it reads the number, parent, name and start time of the programs that run, with Windows PowerShell, and nothing of it leaves your computer. The waiting program ends with its window.
+**Codex on Windows.** With one Codex window open, a task starts by itself in the chat you last wrote in there. Codex runs the hooks of all its windows in one server in the background, so with several windows the plugin can’t be certain which one a chat is in. Then nothing starts by itself: each chat says so once, and **check Teamies** always works. It looks every 30 seconds and again right before each start. A window that was waiting stays quiet while a second one is open, and goes on by itself within a minute after that one is closed. The Codex desktop app counts as a second window, the Codex extension of an editor doesn’t. Open Codex in a terminal the plugin knows, such as Windows Terminal, PowerShell, the command prompt or the terminal in VS Code. For all this it reads the number, parent, name and start time of the programs that run, with Windows PowerShell, and nothing of it leaves your computer. The waiting program ends with its window.
+
+**Several Codex windows on Windows,** for example one for each product: open each one with `codex --no-daemon`. Codex then runs without its background server, so the plugin knows each window for certain, and each starts its own tasks, whatever else is open. Codex opened as administrator works this way by itself. A window you opened without `--no-daemon` beside them starts nothing by itself. What you go without in such a window:
+
+- A running task ends when you close the window. With the server, Codex offers to let it run in the background.
+- Remote control needs the server.
+- A chat that is open in one of these windows can only be read in a second one, until you close it in the first.
+
+Everything else is the same, and your chats are kept in the same place: `codex --no-daemon resume` continues any of them once it is closed elsewhere. With a single window there is no reason to use it.
 
 The plugin never answers a permission question for you and never changes your settings. If your app asks before it uses a Teamies tool, a chat that began by itself waits there for you.
 
@@ -39,7 +47,7 @@ The plugin never answers a permission question for you and never changes your se
 5. In Teamies open **Agents**, choose the agent and **Give it a task**. Don't touch the terminal: it begins within a minute. Do it three times. (If it asks about a tool, that question waits for you. "Don't ask again" is your choice.)
 6. Switch the network off for two minutes and on again, then give it another task: it begins within a minute.
 7. Write `/usage`, leave the chat alone for an hour and write `/usage` again: waiting has used nothing.
-8. Codex: `codex plugin marketplace add blicant/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, review the Teamies hooks with `/hooks` and trust only commands you recognise. Open a new chat, write `hello`, then do step 5. On Windows keep only this one Codex open.
+8. Codex: `codex plugin marketplace add blicant/teamies-plugin`, `codex plugin add teamies@teamies`, `codex mcp add teamies --url ADDRESS`. Start `codex`, review the Teamies hooks with `/hooks` and trust only commands you recognise. Open a new chat, write `hello`, then do step 5. On Windows keep only this one Codex open, or open each with `codex --no-daemon`.
 
 **Update:** `claude plugin update teamies@teamies`, or `codex plugin marketplace upgrade teamies`, which also replaces the installed copy.
 

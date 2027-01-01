@@ -221,7 +221,8 @@ async function severalWindows() {
   await task(one.chat, one.pid, "a task began in the first window");
   await task(two.chat, two.pid, "another one in the second");
 
-  // The same chat once more, in a window of its own.
+  // The same chat once more, in a window of its own: Codex lets only one
+  // program have a chat, and shows it there to read.
   const known = await windowsNow();
   openCodex("--no-daemon", "resume", one.chat, "words of the same chat");
   await sleep(15_000);

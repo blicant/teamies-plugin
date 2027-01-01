@@ -65,8 +65,12 @@ const NO_OWNER = new Map([
 /** Older GitLab links have no /-/ before these, and no project is called so. */
 const GITLAB_PAGES = new Set(["blame", "blob", "commits", "issues", "merge_requests", "raw", "tree", "wikis"]);
 
+/** Who can own something on GitHub; a managed account has an underscore. */
+const GITHUB_OWNER = /^[a-z0-9_-]+$/;
+
 /** Without the page a web link shows, or null: no repository's link. */
 function withoutPage(host, names) {
+  if (host === "github.com" && !GITHUB_OWNER.test(names[0])) return null;
   if (NO_OWNER.get(host)?.has(names[0])) return null;
   if (TWO_PARTS.has(host)) return names.length < 2 ? null : names.slice(0, 2);
   const old = host === "gitlab.com" ? names.findIndex((name, i) => i >= 2 && GITLAB_PAGES.has(name)) : -1;

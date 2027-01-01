@@ -13,6 +13,10 @@
     ],
     ["https://token@github.com/northline/site", "github.com/northline/site"],
     [
+      "https://github.com/sara_northline/site",
+      "github.com/sara_northline/site"
+    ],
+    [
       "https://sara:p@ss@github.com/northline/site",
       "github.com/northline/site"
     ],
@@ -89,6 +93,8 @@
     "ext::sh -c whoami",
     "git@github.com:",
     "https://github.com/northline",
+    "https://github.com/gitlab.com/website",
+    "git@github.com:north.line/site.git",
     "https://github.com/settings/profile",
     "https://github.com/orgs/northline/repositories",
     "https://gitlab.com/group",

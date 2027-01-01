@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import "./own-places.mjs";
 import { signal } from "../teamies/src/permission.mjs";
 import { setTurn } from "../teamies/src/report.mjs";
 import { chatDir, keyConnected, keyFor, startApp, writeJson } from "../teamies/src/state.mjs";

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import "./own-places.mjs";
 import { markOf } from "../teamies/src/repository.mjs";
 import { chatDir, keyConnected, keyFor } from "../teamies/src/state.mjs";
 import { TIMES, startWaiting } from "../teamies/src/wait.mjs";

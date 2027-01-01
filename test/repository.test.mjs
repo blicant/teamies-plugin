@@ -7,9 +7,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 
-import {
-  codeOf, isNickname, markOf, placeOf, readWindow, remotesIn, repositoryName,
-} from "../teamies/src/repository.mjs";
+import "./own-places.mjs";
+import { remotesIn } from "../teamies/src/git.mjs";
+import { codeOf, placeOf, readWindow } from "../teamies/src/place.mjs";
+import { isNickname, markOf, repositoryName } from "../teamies/src/repository.mjs";
 
 const examples = JSON.parse(
   fs.readFileSync(new URL("repository-examples.json", import.meta.url), "utf8"),

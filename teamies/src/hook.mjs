@@ -14,7 +14,7 @@ import { takeTitle } from "./helper-title.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
 import { codexAddress, isCodexMissing, startWaiter } from "./codex.mjs";
 import { manualReason } from "./wake.mjs";
-import { noteWindow, noteWindowOnce, withWindow } from "./window-note.mjs";
+import { keptNotice, noteWindow, noteWindowOnce, withNewWindow, withWindow } from "./window-note.mjs";
 import { tell, forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatDir,
@@ -172,7 +172,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
         return offerAtPrompt(dir, chat, key, recovered);
       }
       if (signal.aborted) return null;
-      return promptContext(dir, key, chat, status, deadline);
+      return withNewWindow(dir, chat, await promptContext(dir, key, chat, status, deadline));
     }
     case "Stop": {
       if (event.agent_id) return null;
@@ -186,7 +186,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
       }
       if (reminder) return reminder;
       await finishTurn(false);
-      return pairingNotice(dir, chat);
+      return pairingNotice(dir, chat) ?? keptNotice(dir, chat);
     }
     case "StopFailure":
     case "Interrupt":
@@ -218,7 +218,9 @@ export async function handle(event, { app, dir, address, pid, record }) {
         if (tool !== "start_work") return null;
       }
       rememberStart(dir, chat, work, result.work.entryId);
-      note(dir, chat, { works: [work] });
+      // Teamies doesn't know yet where this project's tasks start.
+      const place = result.forPlugin?.place === true;
+      note(dir, chat, { works: [work], ...(place ? { place } : {}) });
       await flush(dir, chat, 0);
       return null;
     }

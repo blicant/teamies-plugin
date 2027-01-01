@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import "./own-places.mjs";
 import { recordWork } from "../teamies/src/unfinished.mjs";
 import { note, setTurn } from "../teamies/src/report.mjs";
 import { keyConnected, keyFor, mayOffer, readKey } from "../teamies/src/state.mjs";

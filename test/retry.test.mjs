@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import "./own-places.mjs";
 import { patiently } from "../teamies/src/files.mjs";
 import { setTurn } from "../teamies/src/report.mjs";
 import { chatDir, readJson, writeJson, writeNewJson } from "../teamies/src/state.mjs";

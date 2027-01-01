@@ -33,7 +33,7 @@ import {
   readKey,
   startApp,
 } from "./state.mjs";
-import { windowSoon } from "./window-note.mjs";
+import { keep, windowSoon } from "./window-note.mjs";
 import { stayWith } from "./windows-wait.mjs";
 
 export const LEGACY = "Teamies: a task waits for you. Call next_task and follow its begin.";
@@ -112,7 +112,7 @@ export function startWaiting({
   let pong = 0;
   let timer = null;
   let asking = false;
-  /** The hook had its time to say which repository the chat is open in. */
+  /** The hook had its time to say which place the chat is open in. */
   let looked = false;
   let ended = false;
   /** It wasn't sure for a while. */
@@ -258,6 +258,8 @@ export function startWaiting({
       if (ended) return;
       heardBack(answer.status, answer.body?.on === true);
       await heard(answer, key.key, pass);
+      // Its person said Yes where this chat is open.
+      if (answer.keep) await keep(dir, chat, answer.keep).catch(() => {});
     } catch {
       heardBack(0, false);
       laterAgain();

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import "./own-places.mjs";
 import { chooseWindow, isOnlyWindow, isStillThere, parseList, recordedServers, startedAt, windowName } from "../teamies/src/windows-window.mjs";
 
 /** [number, parent, name, second it started in] */

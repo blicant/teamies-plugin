@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import "./own-places.mjs";
 import { wake } from "../teamies/src/codex.mjs";
 import { outbox, pickup } from "../teamies/src/delivery.mjs";
 import { reminder } from "../teamies/src/reminder.mjs";

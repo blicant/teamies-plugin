@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { patiently, remove } from "./files.mjs";
 import { rememberSetting } from "./rate-limits.mjs";
 import { closeReceipt } from "./restart.mjs";
+import { keep, placeHeader, windowFor } from "./window-note.mjs";
 import { call, pauseMs } from "./api.mjs";
 import {
   chatDir,
@@ -62,7 +63,10 @@ export function helperJustFinished(dir, chat) {
   return elapsed >= 0 && elapsed < 5 * 60_000;
 }
 
-/** Notes one thing. `event`: { works } | { helper } | { done } | { reason } | {}. */
+/**
+ * Notes one thing. `event`: { works, place } | { helper } | { done } |
+ * { reason } | {}. `place`: Teamies asked where the chat is open.
+ */
 export function note(dir, chat, event) {
   const folder = chatDir(dir, chat);
   const { helper, done } = event;
@@ -132,8 +136,8 @@ export async function flush(dir, chat, together = TOGETHER_MS) {
 }
 
 /** One report. A key that has ended is dropped: the next chat makes another. */
-export async function tell(dir, key, report, timeout, reason) {
-  const answer = await call(key, "chat", report, timeout, reason);
+export async function tell(dir, key, report, timeout, reason, place) {
+  const answer = await call(key, "chat", report, timeout, reason, windowFor(dir, report.chat), place);
   if (answer.status === 401) dropKey(dir, key.key);
   if (answer.status === 204 && !report.ended && !report.permission) {
     rememberSetting(dir, report.chat, key, answer.rateLimits);
@@ -155,7 +159,8 @@ async function sendSome(dir, chat, folder) {
   const events = names.map((name) => readJson(path.join(folder, name)));
   const report = merge(events.filter(Boolean));
   const reason = events.find((e) => e?.reason)?.reason;
-  const { status, retryAfter } = await tell(dir, key, { chat, ...report }, undefined, reason)
+  const place = events.some((e) => e?.place) ? placeHeader(dir, chat) : undefined;
+  const { status, retryAfter, keep: tokens } = await tell(dir, key, { chat, ...report }, undefined, reason, place)
     // Not reachable.
     .catch(() => ({ status: 503, retryAfter: 0 }));
   if (status >= 500 || status === 429) {
@@ -165,6 +170,7 @@ async function sendSome(dir, chat, folder) {
   }
   // Told (204), or a refusal that is the same the second time.
   forget();
+  await keep(dir, chat, tokens).catch(() => {});
   return true;
 }
 

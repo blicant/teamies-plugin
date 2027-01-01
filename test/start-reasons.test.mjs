@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import "./own-places.mjs";
 import { keyFor, keyConnected } from "../teamies/src/state.mjs";
 import { promptContext } from "../teamies/src/restart.mjs";
 

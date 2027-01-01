@@ -2,7 +2,7 @@
 
 Teamies is a work management app. With this plugin, Claude Code and Codex work on your Teamies tasks: the AI takes its next task, logs the steps that matter, asks you when it is stuck and tells you when it is done. In Claude Code it can also begin by itself: give it a task in Teamies while its chat is open and idle, and it starts, without costing any of your usage while it waits.
 
-**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change. It has been tried on Linux. Local checks on macOS used simulated sessions. Codex on Windows is new: it is tested on GitHub’s Windows with the real Codex CLI, and has been tried by few people so far.
+**In development.** Teamies isn't open to the public yet, and there is no release of this plugin. Anything may still change. It has been tried on Linux. Local checks on macOS used simulated sessions. Codex on Windows is new: it is tested on GitHub’s Windows with the real Codex CLI. On a real Windows 10 computer, a task has started by itself with one Codex window open. Several windows haven’t been tried on a real computer yet.
 
 ## What it can do
 

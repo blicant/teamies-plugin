@@ -19,6 +19,8 @@ const SITE = "github.com/northline/site";
 let root;
 before(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "teamies repos ")));
+  // Nobody's own settings of git. Windows' empty device isn't a file to git.
+  fs.writeFileSync(path.join(root, "gitconfig"), "");
 });
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -27,7 +29,7 @@ const git = (cwd, ...args) =>
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
-    env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" },
+    env: { ...process.env, GIT_CONFIG_GLOBAL: path.join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" },
   });
 function repository(name, remotes = {}) {
   const folder = path.join(root, name);
@@ -219,15 +221,17 @@ test("starts nothing a folder asks for, and waits for nothing", async () => {
   assert.ok(!fs.existsSync(trace));
 });
 
-test("a pipe, a huge file or a loop never holds it up", { skip: process.platform === "win32" }, async () => {
+test("a pipe, a huge file or a loop never holds it up", async () => {
+  const windows = process.platform === "win32";
   const pipe = path.join(root, "pipe");
   fs.mkdirSync(path.join(pipe, ".git"), { recursive: true });
-  execFileSync("mkfifo", [path.join(pipe, ".git", "HEAD"), path.join(pipe, ".git", "config")]);
+  // Windows has no pipes in its folders.
+  if (!windows) execFileSync("mkfifo", [path.join(pipe, ".git", "HEAD"), path.join(pipe, ".git", "config")]);
   const huge = repository("huge");
   fs.truncateSync(path.join(huge, ".git", "config"), 5_000_000);
   const loop = path.join(root, "loop");
   fs.mkdirSync(loop);
-  fs.symlinkSync(loop, path.join(loop, ".git"));
+  fs.symlinkSync(loop, path.join(loop, ".git"), windows ? "junction" : undefined);
   const started = Date.now();
   assert.match(await codeOf(pipe), /^[\w-]{16}$/);
   assert.equal(await codeOf(huge), null);

@@ -10,12 +10,13 @@ import { fileURLToPath } from "node:url";
 
 const me = fileURLToPath(import.meta.url);
 const [kind, ...args] = process.argv.slice(2);
+const powershell = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 
 /** As Codex starts a hook: hooks/src/engine/command_runner.rs, 0.180.0. */
 function runHook({ shell, line, event, env }) {
   const [file, words, options] = shell === "cmd"
     ? [process.env.ComSpec, ["/C", `"${line}"`], { windowsVerbatimArguments: true }]
-    : ["powershell.exe", ["-NoProfile", "-Command",
+    : [powershell, ["-NoProfile", "-Command",
       `${line}\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1`], {}];
   return new Promise((resolve) => {
     const at = performance.now();
@@ -38,7 +39,7 @@ if (kind === "terminal") {
   const words = shell === "cmd"
     ? ["/d", "/s", "/c", `""${codex}" "${me}" codex "${folder}""`]
     : ["-NoProfile", "-Command", `& '${codex}' '${me}' codex '${folder}'`];
-  spawn(shell === "cmd" ? process.env.ComSpec : "powershell.exe", words, {
+  spawn(shell === "cmd" ? process.env.ComSpec : powershell, words, {
     stdio: "ignore", windowsHide: true, windowsVerbatimArguments: shell === "cmd",
   }).on("exit", () => process.exit());
 } else {

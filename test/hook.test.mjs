@@ -139,7 +139,9 @@ test("tidies up after a week, but not a window that is still open", () => {
   assert.deepEqual(fs.readdirSync(path.join(dir, "apps")), [`${process.pid}.json`]);
 });
 
-test("keeps the key readable for its owner only", { skip: process.platform === "win32" }, async () => {
+test("keeps the key readable for its owner only", {
+  skip: process.platform === "win32" && "Windows has no such mode, windows-real.test.mjs looks at the rights",
+}, async () => {
   await hook(START);
   assert.equal(fs.statSync(path.join(dir, "key.json")).mode & 0o777, 0o600);
 });

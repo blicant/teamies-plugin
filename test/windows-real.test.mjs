@@ -22,7 +22,7 @@ const CHAT = "01a2b134-27ce-74d1-a160-640e2481986c";
 const other = (letter) => CHAT.replace(/.$/, letter);
 
 let programs, plugin;
-let teamies, dir, data, queued, open;
+let teamies, dir, data, queued, open, looking;
 
 /** A folder that Windows may hold for a moment after its programs ended. */
 const clear = (folder) => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
@@ -50,12 +50,14 @@ beforeEach(async () => {
   data = path.join(dir, "data");
   queued = path.join(dir, "queued");
   open = [];
+  looking = null;
   fs.mkdirSync(path.join(dir, "project"));
   standIn();
 });
 afterEach(async () => {
   if (real.skip) return;
   const waiters = [CHAT, other("d"), other("e")].map((chat) => waiterOf(data, chat)).filter(Boolean);
+  looking?.kill();
   for (const codex of open) await codex.close(1);
   for (const pid of waiters) await until(() => !isAlive(pid), "the end of a waiting program", 10_000);
   await teamies.stop();
@@ -98,6 +100,20 @@ async function openCodex({ shell = "powershell", exe = "codex.exe" } = {}) {
   };
   open.push(codex);
   return codex;
+}
+/** Counts windows that appear from now on, until the count is asked for. */
+async function watchScreen() {
+  const enough = path.join(dir, "enough");
+  looking = spawn("powershell.exe", [
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(here, "windows", "windows.ps1"), enough,
+  ], { windowsHide: true });
+  let seen = "";
+  looking.stdout.on("data", (part) => (seen += part));
+  await until(() => seen.includes("ready"), "a look at the screen", 30_000);
+  return async () => {
+    fs.writeFileSync(enough, "");
+    return Number(await until(() => /new (\d+)/.exec(seen)?.[1], "the count of windows", 10_000));
+  };
 }
 let orders = 0;
 function actor(folder, pid) {
@@ -167,12 +183,7 @@ for (const shell of ["powershell", "cmd"]) {
 for (const batch of ["npm", "another"]) {
   test(`a task starts in this chat, and closing leaves nothing behind (${batch} batch file)`, real, async () => {
     standIn({ batch });
-    const until1 = path.join(dir, "enough");
-    const windows = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(here, "windows", "windows.ps1"), until1], { windowsHide: true });
-    let seen = "";
-    windows.stdout.on("data", (part) => (seen += part));
-    await until(() => seen.includes("ready"), "a look at the windows", 30_000);
-
+    const appeared = await watchScreen();
     const codex = await openCodex();
     await codex.hook("SessionStart", start);
     const waiter = waiterOf(data, CHAT);
@@ -199,23 +210,17 @@ for (const batch of ["npm", "another"]) {
     await sleep(500);
     const left = [...(await readList()).values()].map(windowName).filter((name) => ours.includes(name));
     assert.deepEqual(left, []);
-    fs.writeFileSync(until1, "");
-    await until(() => /new \d+/.test(seen), "the count of windows", 10_000);
-    assert.match(seen, /new 0/);
+    assert.equal(await appeared(), 0);
   });
 }
 
-test("the look at the windows does see one that flashes up", real, async () => {
-  const enough = path.join(dir, "enough");
-  const windows = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(here, "windows", "windows.ps1"), enough], { windowsHide: true });
-  let seen = "";
-  windows.stdout.on("data", (part) => (seen += part));
-  await until(() => seen.includes("ready"), "a look at the windows", 30_000);
-  spawn(process.execPath, ["-e", "setTimeout(() => {}, 700)"], { detached: true, stdio: "ignore" });
-  await sleep(2_000);
-  fs.writeFileSync(enough, "");
-  await until(() => /new \d+/.test(seen), "the count of windows", 10_000);
-  assert.doesNotMatch(seen, /new 0/);
+test("a black window that flashes up would be seen", real, async () => {
+  const appeared = await watchScreen();
+  // Exactly the mistake: a program without a console starts one that wants one.
+  const careless = 'require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 700)"])';
+  spawn(process.execPath, ["-e", careless], { detached: true, stdio: "ignore", windowsHide: true });
+  await sleep(2_500);
+  assert.ok(await appeared() > 0);
 });
 
 test("without the server two windows in one folder keep their own chats", real, async () => {
@@ -362,10 +367,8 @@ test("how long the search takes", real, async (t) => {
 test("only the person, administrators and Windows can read the key", real, async (t) => {
   const codex = await openCodex();
   await codex.hook("SessionStart", start);
-  const rights = execFileSync(path.join(process.env.SystemRoot, "System32", "icacls.exe"), [path.join(data, "key.json"), "/findsid", "*S-1-1-0"], { encoding: "utf8" });
-  const everyone = execFileSync("powershell.exe", ["-NoProfile", "-Command",
+  const able = execFileSync("powershell.exe", ["-NoProfile", "-Command",
     `(Get-Acl -LiteralPath '${path.join(data, "key.json")}').Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }`], { encoding: "utf8" });
-  t.diagnostic(`rights on the key: ${everyone.trim().split(/\s+/).map((sid) => sid.replace(/^S-1-5-21-.*-/, "person ")).join(", ")}`);
-  assert.ok(rights);
-  for (const sid of ["S-1-1-0", "S-1-5-11", "S-1-5-32-545"]) assert.ok(!everyone.split(/\s+/).includes(sid));
+  t.diagnostic(`rights on the key: ${able.trim().split(/\s+/).map((sid) => sid.replace(/^S-1-5-21-.*-/, "person ")).join(", ")}`);
+  for (const sid of ["S-1-1-0", "S-1-5-11", "S-1-5-32-545"]) assert.ok(!able.split(/\s+/).includes(sid));
 });

@@ -47,6 +47,28 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node --test 'test/*.test.mjs'
 
+  real-codex:
+    name: Real Codex on Windows (${{ matrix.as }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Codex has its background server only for an ordinary user.
+        as: [administrator, ordinary user]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global @openai/codex@0.180.0
+      - if: matrix.as == 'administrator'
+        run: node test/windows/real-codex.mjs
+      - if: matrix.as == 'ordinary user'
+        run: ./test/windows/as-user.ps1
+
   manifests:
     name: Manifests
     runs-on: ubuntu-latest

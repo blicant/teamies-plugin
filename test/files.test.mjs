@@ -95,9 +95,10 @@ test("the app waits until a new key is noted", () => {
 });
 
 test("no address of a Teamies in any file", () => {
-  // Pages people may read, and names nobody owns.
+  // Pages people may read, and names nobody owns. nodejs.org: where the setup
+  // guide gets Node, so this name alone.
   const known =
-    /^(\w+:\w+@)?(github\.com|agent-plugins\.org|www\.apache\.org|127\.0\.0\.1|[\w.]*example(\.com)?|<)/;
+    /^(\w+:\w+@)?(github\.com|agent-plugins\.org|www\.apache\.org|nodejs\.org$|127\.0\.0\.1|[\w.]*example(\.com)?|<)/;
   // Every way to write a repository's address, with made-up names.
   const examples = path.join("test", "repository-examples.json");
   for (const file of files.filter((name) => !name.endsWith(".png") && name !== examples)) {

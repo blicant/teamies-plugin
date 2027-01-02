@@ -21,41 +21,86 @@ The marketplace called **teamies** must come from **blicant/teamies-plugin** on 
 
 ## Fill only the gaps
 
-Run only the missing blocks, in a new, private, permanent tools folder under this user's account. Stop on any error. Never overwrite an existing download or folder. Keep all files out of shared or project folders. If a command is unavailable or your organisation manages software, use its approved installer or ask IT.
-
-For Node downloads below, replace `<NODE_HOST>` with exactly `nodejs.org`, the official Node.js download host. Never use a mirror supplied by a project or chat.
+Run only the missing blocks. For portable downloads use a new, private, permanent tools folder under this user’s account. Stop on any error. Never overwrite an existing download or folder. Keep all files out of shared or project folders. If a command is unavailable or your organisation manages software, use its approved installer or ask IT.
 
 ### Windows x64 · PowerShell
 
-**Git missing** — WinGet checks the portable Git download. Leave licence questions to the person.
+**Use the normal installers first.** Before asking for permission, tell the person which tools are missing and that Windows may ask them to press **Yes** for each installer. They should check the program and publisher first. Leave every Windows and licence prompt to them. For Claude Code, check Git Bash as well. If Git already works but Git Bash is missing, keep Git and ask IT for help. Run just the line for each missing tool. Check the result before continuing. A refusal means stop.
+
+```powershell
+winget install --id Git.Git --exact --source winget
+winget install --id OpenJS.NodeJS.LTS --exact --source winget
+```
+
+The installers normally set Path. To carry on in this same PowerShell window, load the updated entries into this process, keep its existing entries and check the versions again.
+
+```powershell
+foreach ($scope in "Machine", "User") {
+  foreach ($dir in ([Environment]::GetEnvironmentVariable("Path", $scope) -split ";")) {
+    if ($dir -and $dir -notin ($env:Path -split ";")) { $env:Path += ";$dir" }
+  }
+}
+node --version
+git --version
+```
+
+If either program is still missing or returns an error, stop and check the installer result. For Claude Code use full Git for Windows with Git Bash. MinGit alone does not provide that shell.
+
+#### Without administrator rights
+
+Use this option only on a computer that allows portable tools. Include the user Path change in the initial permission request. If the person has not agreed to it, ask before proceeding. If Claude Code needs Git for Windows, ask IT to provide it. For a missing Node, either app can use the portable version below.
+
+Start in an empty private tools folder that will stay in place. Keep this PowerShell session open throughout.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$added = @()
+```
+
+**Git missing for Codex only** — WinGet checks the portable Git download. Leave licence questions to the person.
 
 ```powershell
 winget download --id Git.MinGit --exact --source winget --download-directory .
 if ($LASTEXITCODE) { throw "Download failed" }
 $zip = Get-Item .\MinGit_*.zip
 Expand-Archive -LiteralPath $zip.FullName -DestinationPath .\git
+$added += (Get-Item .\git\cmd).FullName
 ```
 
 **Node missing** — get the current LTS directly from Node.js and check the publisher before running it.
 
 ```powershell
 $ErrorActionPreference = "Stop"
-$v = ((Invoke-RestMethod "https://<NODE_HOST>/dist/index.json") | Where-Object { $_.lts } | Select-Object -First 1).version
+$v = ((Invoke-RestMethod "https://nodejs.org/dist/index.json") | Where-Object { $_.lts } | Select-Object -First 1).version
 if ($v -notmatch "^v[0-9]+\.[0-9]+\.[0-9]+$") { throw "Invalid version" }
 $folder = "node-$v-win-x64"
-curl.exe -fSso node.zip "https://<NODE_HOST>/dist/$v/$folder.zip"
+curl.exe -fSso node.zip "https://nodejs.org/dist/$v/$folder.zip"
 if ($LASTEXITCODE) { throw "Download failed" }
 Expand-Archive -LiteralPath .\node.zip -DestinationPath .\node
 $node = (Get-Item .\node\node-*-win-x64).FullName
 $s = Get-AuthenticodeSignature "$node\node.exe"
 if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notlike "CN=OpenJS Foundation,*") { throw "Check Node publisher" }
+$added += $node
 ```
 
-**Make the tools visible.** Add only the folders just installed to this user's **Path** in **Edit environment variables for your account → User variables → Path → Edit → New**. Use the full path of `git\cmd` and the folder containing `node.exe` inside `node`. Keep existing entries. Close and reopen the app and PowerShell. For this PowerShell session alone, omit any unused entry in the second line.
+**Make the tools visible.** Agent, after approval add only the new folders to this user's Path and the running session. Keep all existing entries. Never change the machine Path. If the update fails, stop and ask IT.
 
 ```powershell
-$tools = (Get-Location).Path
-$env:Path = "$node;$tools\git\cmd;$env:Path"
+$old = [Environment]::GetEnvironmentVariable("Path", "User")
+$next = $old
+foreach ($dir in $added) {
+  if (!$dir -or $dir.Contains(";")) { throw "Choose a folder without a semicolon" }
+  if ($dir -notin ($next -split ";")) {
+    if ($next -and !$next.EndsWith(";")) { $next += ";" }
+    $next += $dir
+  }
+}
+if ($next -ne $old) { [Environment]::SetEnvironmentVariable("Path", $next, "User") }
+foreach ($dir in $added) {
+  if ($dir -notin ($env:Path -split ";")) { $env:Path += ";$dir" }
+}
+node --version
+git --version
 ```
 
 ### Linux · Ubuntu x64
@@ -70,10 +115,10 @@ export PATH="$PWD/git/usr/bin:$PATH" GIT_EXEC_PATH="$PWD/git/usr/lib/git-core"
 **Node missing** — use the official Node 24 LTS archive. Stop unless the checksum reports **OK**.
 
 ```sh
-curl -fsSLO "https://<NODE_HOST>/dist/latest-v24.x/SHASUMS256.txt" &&
+curl -fsSLO "https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt" &&
 f=$(awk '$2 ~ /^node-v24\.[0-9]+\.[0-9]+-linux-x64\.tar\.xz$/ {print $2}' SHASUMS256.txt) &&
 test -n "$f" &&
-curl -fsSLO "https://<NODE_HOST>/dist/latest-v24.x/$f" &&
+curl -fsSLO "https://nodejs.org/dist/latest-v24.x/$f" &&
 grep -F "  $f" SHASUMS256.txt | sha256sum --check - &&
 tar -xf "$f" &&
 export PATH="$PWD/${f%.tar.xz}/bin:$PATH"

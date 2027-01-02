@@ -52,16 +52,16 @@ const cloned = (where, address) => {
 };
 
 test("a folder has an id of its own before any file, the same each time", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const place = await placeOf(dock);
   assert.match(place.folder.id, /^[a-f0-9]{32}$/);
   const { id, ids, ...rest } = place.folder;
-  assert.deepEqual(rest, { root: dock, file: "adds", name: "DockGame" });
+  assert.deepEqual(rest, { root: dock, file: "adds", name: "my-game" });
   assert.deepEqual(ids, [id]);
   assert.equal(place.repository, null);
   assert.ok(fitsId(place, place.folder.id));
   assert.equal((await placeOf(dock)).folder.id, place.folder.id);
-  assert.notEqual((await placeOf(folder("SpaceGame"))).folder.id, place.folder.id);
+  assert.notEqual((await placeOf(folder("my-campaign"))).folder.id, place.folder.id);
   // Looking writes nothing into the folder, and keeps no note of it.
   assert.deepEqual(fs.readdirSync(dock), []);
   assert.deepEqual(fs.readdirSync(store).sort(), ["folders.json", "secret.json"]);
@@ -72,7 +72,7 @@ test("a folder has an id of its own before any file, the same each time", async 
 });
 
 test("Yes writes one small file, once, with nothing but the id", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const { id } = (await placeOf(dock)).folder;
   assert.equal(await keep(dock, `${id}:100`), "added");
   assert.deepEqual(fs.readdirSync(dock), [FILE]);
@@ -97,7 +97,7 @@ test("a file from a colleague is the place, on any computer and under any name",
   const place = await placeOf(dock);
   assert.deepEqual([place.folder.id, place.folder.file], [ID, "there"]);
   // Renamed, moved into another folder, and on a second computer.
-  const moved = path.join(folder("deep", "er"), "DockGame");
+  const moved = path.join(folder("deep", "er"), "my-game");
   fs.renameSync(dock, moved);
   assert.equal((await placeOf(moved)).folder.id, ID);
   const second = await look(moved, path.join(root, "second"), { special });
@@ -108,17 +108,17 @@ test("a file from a colleague is the place, on any computer and under any name",
 });
 
 test("the nearest one counts, upward from a subfolder", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   put(dock, textOf(ID));
-  const source = folder("DockGame", "Source", "Ships");
-  assert.deepEqual((await placeOf(source)).folder, { root: dock, id: ID, ids: [ID], file: "there", name: "DockGame" });
+  const source = folder("my-game", "Source", "Ships");
+  assert.deepEqual((await placeOf(source)).folder, { root: dock, id: ID, ids: [ID], file: "there", name: "my-game" });
   put(path.join(dock, "Source"), textOf(OTHER));
   assert.equal((await placeOf(source)).folder.id, OTHER);
   assert.equal((await placeOf(dock)).folder.id, ID);
 });
 
 test("without a file the top folder is found by what other programs leave there", async () => {
-  const signs = [[".diversion"], [".hg"], [".plastic"], [".svn"], ["DockGame.uproject"], ["Assets", "ProjectSettings"]];
+  const signs = [[".diversion"], [".hg"], [".plastic"], [".svn"], ["my-game.uproject"], ["Assets", "ProjectSettings"]];
   for (const [i, names] of signs.entries()) {
     const top = folder(`game ${i}`);
     for (const name of names) folder(`game ${i}`, name);
@@ -170,14 +170,14 @@ test("a repository on a server is the place, and a file beside it joins it", asy
 });
 
 test("a file beside a remote only ssh knows is a place like others", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   cloned(dock, "git@github.com-work:northline/dock.git");
   const before = await placeOf(dock);
   assert.match(before.window, /^[\w-]{16}~$/);
   // Nothing is offered: that remote could be a project's repository.
   assert.deepEqual([before.repository, before.folder], [null, null]);
   put(dock, textOf(ID));
-  const after = await placeOf(folder("DockGame", "Source"));
+  const after = await placeOf(folder("my-game", "Source"));
   assert.ok(after.window.endsWith("~"));
   assert.equal(after.folder.id, ID);
   const [salt, mark] = after.window.slice(0, -1).split(".");
@@ -193,7 +193,7 @@ test("anything but our own file counts as none, and is never written over", asyn
     newer: JSON.stringify({ about: "x", version: 2, place: ID }),
     more: JSON.stringify({ about: "x", version: 1, place: ID, run: "rm -rf /" }),
     "no words": JSON.stringify({ version: 1, place: ID }),
-    "a name": JSON.stringify({ about: "x", version: 1, place: "DockGame" }),
+    "a name": JSON.stringify({ about: "x", version: 1, place: "my-game" }),
     "a number": JSON.stringify({ about: "x", version: 1, place: 3 }),
     huge: `${" ".repeat(2_000)}${textOf(ID)}`,
   };
@@ -242,12 +242,12 @@ test("a folder that takes no file counts on this computer", { skip: (windows || 
 });
 
 test("one folder however it is reached", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const { id } = (await placeOf(dock)).folder;
   const link = path.join(root, "way in");
   fs.symlinkSync(dock, link, windows ? "junction" : undefined);
   assert.deepEqual((await placeOf(link)).folder, (await placeOf(dock)).folder);
-  assert.equal((await placeOf(path.join(dock, "..", "DockGame") + path.sep)).folder.id, id);
+  assert.equal((await placeOf(path.join(dock, "..", "my-game") + path.sep)).folder.id, id);
   if (!windows) return;
   const short = execFileSync("cmd", ["/d", "/c", `for %I in ("${dock}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).trim();
   for (const way of [short, dock.toUpperCase(), dock.toLowerCase(), dock.replaceAll("\\", "/")])
@@ -255,7 +255,7 @@ test("one folder however it is reached", async () => {
 });
 
 test("a link that took the folder's place leads nothing elsewhere", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const { id } = (await placeOf(dock)).folder;
   const victim = folder("victim");
   fs.rmdirSync(dock);
@@ -288,10 +288,10 @@ const copyOf = (from, name) => {
 };
 
 test("a copied game counts as the first one, until the next one begins there", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const first = (await placeOf(dock)).folder.id;
   await keep(dock, `${first}:1`);
-  const space = copyOf(dock, "SpaceGame");
+  const space = copyOf(dock, "my-campaign");
   const copied = await placeOf(space);
   // Both count for the first project, and the copy offers an id of its own.
   assert.ok(fitsId(copied, first));
@@ -316,13 +316,13 @@ test("a copied game counts as the first one, until the next one begins there", a
 });
 
 test("a folder is a copy only while the older one is still there", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   put(dock, textOf(ID));
   await placeOf(dock);
   const copy = copyOf(dock, "Copy");
   assert.equal((await placeOf(copy)).folder.file, "changes");
   // Renamed: it is the original all the same.
-  const renamed = path.join(root, "DockGame 2");
+  const renamed = path.join(root, "my-game 2");
   fs.renameSync(dock, renamed);
   assert.equal((await placeOf(renamed)).folder.file, "there");
   assert.equal((await placeOf(copy)).folder.file, "changes");
@@ -332,7 +332,7 @@ test("a folder is a copy only while the older one is still there", async () => {
 });
 
 test("a copy without its file is a folder of its own", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   put(dock, textOf(ID));
   await placeOf(dock);
   const copy = copyOf(dock, "Copy");
@@ -344,7 +344,7 @@ test("a copy without its file is a folder of its own", async () => {
 });
 
 test("another project's id never takes the place of a good file", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   put(dock, textOf(ID));
   // "The same project", said in a folder that is another project's place too.
   assert.equal(await keep(dock, `${OTHER}:1`), "local");
@@ -371,7 +371,7 @@ test("nothing is offered or written in the folders that are nobody's project", a
   }
   // A file that was unzipped there says nothing, for what is inside neither.
   put(where.desktop, textOf(ID));
-  const game = folder("home", "Desktop", "DockGame");
+  const game = folder("home", "Desktop", "my-game");
   const place = await placeOf(game, over);
   assert.equal(place.folder.root, game);
   assert.ok(!fitsId(place, ID));
@@ -397,7 +397,7 @@ test("knows them on each system", async () => {
     "C:\\Users\\Sara\\OneDrive\\Dokumente", "C:\\Users\\Sara\\AppData\\Local\\Temp\\x\\y", "\\\\files\\home",
   ])
     assert.ok(isRefused(one, known), one);
-  for (const one of ["C:\\Work", "D:\\DockGame", `${sara}\\Desktop\\DockGame`, `${sara}\\OneDrive\\Dokumente\\Unreal Projects`, `${sara}\\Source`])
+  for (const one of ["C:\\Work", "D:\\my-game", `${sara}\\Desktop\\my-game`, `${sara}\\OneDrive\\Dokumente\\Unreal Projects`, `${sara}\\Source`])
     assert.ok(!isRefused(one, known), one);
   assert.equal(pathKey("C:\\Work\\", "win32"), pathKey("c:/work", "win32"));
   assert.notEqual(pathKey("/Work", "linux"), pathKey("/work", "linux"));
@@ -405,7 +405,7 @@ test("knows them on each system", async () => {
   const linux = { folders: [], temp: [], platform: "linux" };
   for (const one of ["/mnt", "/mnt/c", "/mnt/c/Users", "/mnt/c/Users/Sara", "/mnt/c/Users/Sara/Downloads", "/mnt/c/Users/Sara/OneDrive - Northline/Documents", "/mnt/c/Users/Sara/AppData/Local/Temp/x"])
     assert.ok(isRefused(one, linux), one);
-  for (const one of ["/mnt/c/Work", "/mnt/c/Users/Sara/Documents/DockGame", "/srv/games"])
+  for (const one of ["/mnt/c/Work", "/mnt/c/Users/Sara/Documents/my-game", "/srv/games"])
     assert.ok(!isRefused(one, linux), one);
 
   // The rest reads a file as Linux has it.
@@ -460,11 +460,11 @@ test("a second drive is a place like others", { skip: !windows && "only on Windo
   const subst = (...args) => execFileSync("subst", [letter, ...args], { stdio: "ignore" });
   subst(shared);
   try {
-    fs.mkdirSync(`${letter}\\DockGame`);
-    const { folder: place } = await placeOf(`${letter}\\DockGame`);
-    assert.equal(place.name, "DockGame");
+    fs.mkdirSync(`${letter}\\my-game`);
+    const { folder: place } = await placeOf(`${letter}\\my-game`);
+    assert.equal(place.name, "my-game");
     assert.equal(await keep(place.root, `${place.id}:1`), "added");
-    assert.equal((await placeOf(path.join(shared, "DockGame"))).folder.id, place.id);
+    assert.equal((await placeOf(path.join(shared, "my-game"))).folder.id, place.id);
     assert.equal((await placeOf(`${letter}\\`)).folder, null);
   } finally {
     subst("/d");
@@ -480,12 +480,12 @@ test("a network drive keeps its letter, and another computer is left alone", { s
     return t.skip("this computer shares no drive");
   }
   try {
-    const dock = folder("DockGame");
+    const dock = folder("my-game");
     const there = letter + dock.slice(2);
     const { folder: place } = await placeOf(there);
     assert.ok(place.root.startsWith(letter), place.root);
     assert.equal(await keep(place.root, `${place.id}:1`), "added");
-    assert.equal((await placeOf(path.join(there, "..", "DockGame"))).folder.id, place.id);
+    assert.equal((await placeOf(path.join(there, "..", "my-game"))).folder.id, place.id);
     assert.equal((await placeOf(dock)).folder.id, place.id);
     assert.equal(await placeOf(share + dock.slice(2)), null);
     assert.equal((await placeOf(`${letter}\\`)).folder, null);
@@ -503,7 +503,7 @@ test("the shared folder for this user, on each system", () => {
 });
 
 test("a worktree's folder counts only when git itself names it", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   cloned(dock);
   git(dock, "-c", "user.name=Sara", "-c", "user.email=sara@example.com", "commit", "-q", "--allow-empty", "-m", "Start");
   const tree = path.join(root, "tree");
@@ -522,7 +522,7 @@ test("a worktree's folder counts only when git itself names it", async () => {
 
 test("another id in a folder that is known keeps the first one going", async () => {
   // A colleague's game was copied, and the copy's new file came here by a sync.
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   put(dock, textOf(ID));
   await placeOf(dock);
   put(dock, textOf(OTHER));
@@ -531,12 +531,12 @@ test("another id in a folder that is known keeps the first one going", async () 
   assert.ok(fitsId(place, OTHER) && fitsId(place, ID));
   // Another folder that stands there by now has nothing to do with it.
   fs.renameSync(dock, path.join(root, "away"));
-  put(folder("DockGame"), textOf("c4".repeat(16)));
+  put(folder("my-game"), textOf("c4".repeat(16)));
   assert.ok(!fitsId(await placeOf(dock), OTHER));
 });
 
 test("the ids that matter most are said first, and five at most", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   put(dock, textOf(ID));
   await placeOf(dock);
   const copy = copyOf(dock, "Copy");
@@ -551,7 +551,7 @@ test("the ids that matter most are said first, and five at most", async () => {
 });
 
 test("many programs at once lose nothing of the list", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const { id } = (await placeOf(dock)).folder;
   const others = Array.from({ length: 6 }, (_, i) => folder(`game ${i}`));
   for (const one of others) put(one, textOf(ID));
@@ -570,7 +570,7 @@ test("many programs at once lose nothing of the list", async () => {
 });
 
 test("a deleted file stays away, also when the list was lost or is full", async () => {
-  const dock = folder("DockGame");
+  const dock = folder("my-game");
   const { id } = (await placeOf(dock)).folder;
   const now = Date.now();
   assert.equal(await keep(dock, `${id}:${now - 5_000}`), "added");
@@ -611,7 +611,7 @@ test("a folder as the disk knows it, and where another disk begins", async (t) =
   const refused = async (one) => (await levelsOf(one, byDisk))[0].refused;
   assert.ok(await refused(desktop));
   assert.ok(await refused(root));
-  assert.ok(!(await refused(folder("home", "Desktop", "DockGame"))));
+  assert.ok(!(await refused(folder("home", "Desktop", "my-game"))));
   if (!fs.existsSync("/dev/shm") || !fs.existsSync("/proc/self")) return t.skip("no second disk here");
   const other = { ...byDisk, holders: new Set() };
   assert.ok((await levelsOf("/dev/shm", other))[0].refused);

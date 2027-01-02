@@ -30,9 +30,9 @@ beforeEach(async () => {
   // Not among the temporary folders, where nothing is a place. Its own home
   // and temporary folder, so that nobody's real ones count.
   base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".teamies-plugin-test-")));
-  for (const name of ["home", "temp", "plugin data", "work/DockGame"]) fs.mkdirSync(path.join(base, name), { recursive: true });
+  for (const name of ["home", "temp", "plugin data", "work/my-game"]) fs.mkdirSync(path.join(base, name), { recursive: true });
   dir = path.join(base, "plugin data");
-  dock = path.join(base, "work", "DockGame");
+  dock = path.join(base, "work", "my-game");
   const home = path.join(base, "home");
   const temp = path.join(base, "temp");
   env = { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: temp, TEMP: temp, TMP: temp };
@@ -81,13 +81,13 @@ test("says where the folder is only when Teamies asks, and never to the AI", asy
   assert.equal(teamies.reports().at(-1).place, undefined);
   await hook(started(), record);
   const { id, ...said } = heard();
-  assert.deepEqual(said, { file: "adds", name: "DockGame" });
+  assert.deepEqual(said, { file: "adds", name: "my-game" });
   // The coded value has it, for the AI and with the plugin's own calls.
   const [, value] = VALUE.exec(note);
   const [salt, ...marks] = value.split(".");
   assert.deepEqual(marks, [markOf(salt, `folder:${id}`)]);
   assert.equal(teamies.reports().at(-1).window, value);
-  for (const word of [id, "DockGame", base]) assert.ok(!note.includes(word), word);
+  for (const word of [id, "my-game", base]) assert.ok(!note.includes(word), word);
   // The path goes nowhere.
   const calls = JSON.stringify(teamies.calls);
   for (const word of [base, "work", path.basename(base)]) assert.ok(!calls.includes(`${word}/`) && !calls.includes(base), word);
@@ -151,7 +151,7 @@ test("a copied game gets its own id, and the AI a new value", async () => {
   await hook(START);
   fs.writeFileSync(path.join(dock, FILE), textOf(FIRST));
   await hook(START);
-  const space = path.join(base, "work", "SpaceGame");
+  const space = path.join(base, "work", "my-campaign");
   fs.cpSync(dock, space, { recursive: true });
   const at = { cwd: space };
   const first = VALUE.exec((await hook(START, at)).hookSpecificOutput.additionalContext)[1];
@@ -195,17 +195,17 @@ test("status.mjs says what the folder is, without its name", async () => {
   await hook(START);
   const text = status(dir).join("\n");
   assert.match(text, /a folder without teamies\.json yet/);
-  for (const word of ["DockGame", base]) assert.ok(!text.includes(word));
+  for (const word of ["my-game", base]) assert.ok(!text.includes(word));
 });
 
 test("a Yes stays with the folder it was said for, when the chat is elsewhere by then", async () => {
   await hook(START);
   await hook(started(), record);
   const { id } = heard();
-  const space = path.join(base, "work", "SpaceGame");
+  const space = path.join(base, "work", "my-campaign");
   fs.mkdirSync(space);
-  // The answer to a call from DockGame arrives after the chat began again in
-  // SpaceGame: first what it knew then, and then the new start.
+  // The answer to a call from my-game arrives after the chat began again in
+  // my-campaign: first what it knew then, and then the new start.
   const asked = windowNote(dir, CHAT);
   await hook({ ...START, source: "resume" }, { cwd: space });
   const now = windowNote(dir, CHAT);
@@ -213,7 +213,7 @@ test("a Yes stays with the folder it was said for, when the chat is elsewhere by
   await keep(dir, CHAT, asked, [`${id}:${id}:4000`]);
   assert.deepEqual([fs.readdirSync(dock), fs.readdirSync(space)], [[], []]);
   assert.deepEqual(windowNote(dir, CHAT), now);
-  // And a call from SpaceGame that hears of DockGame's id does nothing.
+  // And a call from my-campaign that hears of my-game's id does nothing.
   teamies.keep = `keep ${id}:${id}:5000`;
   await hook(started({ forPlugin: undefined }), { cwd: space, ...record });
   assert.deepEqual([fs.readdirSync(dock), fs.readdirSync(space)], [[], []]);
@@ -223,7 +223,7 @@ test("a new start while an id is kept: its note is what counts", async () => {
   await hook(START);
   await hook(started(), record);
   const { id } = heard();
-  const space = path.join(base, "work", "SpaceGame");
+  const space = path.join(base, "work", "my-campaign");
   fs.mkdirSync(space);
   const asked = windowNote(dir, CHAT);
   // Both at the same moment, several times: which is first isn't up to us.
@@ -264,7 +264,7 @@ test("nothing is started when every Yes is done", async () => {
 });
 
 test("a file never appears without a Yes", async () => {
-  const space = path.join(base, "work", "SpaceGame");
+  const space = path.join(base, "work", "my-campaign");
   fs.mkdirSync(space);
   const everywhere = () =>
     fs.readdirSync(base, { recursive: true }).map(String).filter((one) => path.basename(one).startsWith(FILE));

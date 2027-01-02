@@ -124,5 +124,7 @@ Restart the app in your project's folder, open a new chat and say **connect Team
 | Approval required | Open the app and find the pending question. |
 | codex not found | Reopen a terminal where `codex --version` works and launch Codex there. |
 
+After connecting, offer once to help the person get started with **Set up my work** and wait for them to ask.
+
 Want several agents to work together? Read [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md).
 You don’t need it for setup.

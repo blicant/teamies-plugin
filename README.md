@@ -29,6 +29,12 @@ Review what the agent proposes to install. Sign in yourself and decide which hoo
 | Automatic starts on Windows | Open, idle chat | One window, or each opened with `codex --no-daemon` |
 | Rate limit notices | Optional | Unavailable |
 
+## Skills
+
+- **Teamies** connects your agent, checks messages and works on tasks you give it.
+- **Set up my work** suggests a first project or helps organise an existing one, then waits for your approval.
+- **How is my project going?** summarises progress and risks in the tasks it can read, without changing anything.
+
 ## Use it every day
 
 Under **Agents**, select your agent and choose **Give it a task**.

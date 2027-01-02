@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Read shorter everyday task instructions and open extra guidance only when needed.
+- Ask “Set up my work” to review a small plan before creating anything.
+- Ask “How is my project going?” for progress, risks and next steps without changing the project.
+
 ## 0.4.0
 
 - Use [the setup guide](AGENT-SETUP.md) to connect and [the workflow guide](AGENT-WORKFLOW.md) to share work.

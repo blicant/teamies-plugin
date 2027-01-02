@@ -1,5 +1,5 @@
 // Packs the smaller plugin for the directory of ChatGPT and Codex, which
-// takes no hooks: the connector and the skill alone.
+// takes no hooks: the connector and skills alone.
 //   node scripts/pack-openai.mjs https://<Teamies>/mcp [folder]
 // It asks that address how people sign in, writes the folder (dist/openai)
 // and a ZIP beside it. Nothing is sent or published.
@@ -55,7 +55,11 @@ const copy = (from, to = from) => [to, fs.readFileSync(path.join(root, from))];
 const files = [
   ["plugin.json", json(manifest)],
   ["mcp.json", json(mcp)],
-  copy("teamies/skills/teamies/SKILL.md", "skills/teamies/SKILL.md"),
+  ...fs.readdirSync(path.join(root, "teamies/skills"), { recursive: true })
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => file.replaceAll("\\", "/"))
+    .sort()
+    .map((file) => copy("teamies/skills/" + file, "skills/" + file)),
   copy("teamies/assets/icon.png", "assets/icon.png"),
   copy("LICENSE"),
   copy("NOTICE"),

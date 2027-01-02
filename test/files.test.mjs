@@ -108,7 +108,34 @@ test("no address of a Teamies in any file", () => {
   }
 });
 
-test("packs the smaller plugin: connector and skill, no hooks, no program", async () => {
+const skillFiles = [
+  "skills/project-status/SKILL.md",
+  "skills/set-up-my-work/SKILL.md",
+  "skills/teamies/SKILL.md",
+  "skills/teamies/helpers.md",
+  "skills/teamies/lead.md",
+  "skills/teamies/place.md",
+  "skills/teamies/restart.md",
+  "skills/teamies/windows.md",
+];
+
+test("the everyday skill stays short and links each conditional guide", () => {
+  const main = text("teamies/skills/teamies/SKILL.md");
+  const words = (value) => value.trim().split(/\s+/).length;
+  assert.ok(words(main) <= 700, `Teamies skill exceeds 700 words (${words(main)})`);
+  for (const file of skillFiles) {
+    const source = text("teamies/" + file);
+    if (file.endsWith("/SKILL.md")) {
+      assert.ok(source.startsWith(`---\nname: ${file.split("/")[1]}\ndescription: `));
+    } else {
+      assert.ok(main.includes(`](${path.basename(file)})`), file);
+    }
+  }
+  // The start note can make the place instructions part of an everyday task.
+  assert.ok(words(main + "\n" + text("teamies/skills/teamies/place.md")) < 1860 / 2);
+});
+
+test("packs all skills and their guides with the connector, without hooks or programs", async () => {
   const server = http.createServer((request, response) => {
     const at = `http://127.0.0.1:${server.address().port}`;
     const signIn = {
@@ -127,8 +154,11 @@ test("packs the smaller plugin: connector and skill, no hooks, no program", asyn
     const packed = fs.readdirSync(path.join(out, "teamies"), { recursive: true });
     assert.deepEqual(
       packed.filter((name) => /\.\w+$|^[A-Z]+$/.test(name)).map((name) => name.replaceAll("\\", "/")).sort(),
-      ["LICENSE", "NOTICE", "assets/icon.png", "mcp.json", "plugin.json", "skills/teamies/SKILL.md"],
+      ["LICENSE", "NOTICE", "assets/icon.png", "mcp.json", "plugin.json", ...skillFiles],
     );
+    for (const file of skillFiles) {
+      assert.equal(fs.readFileSync(path.join(out, "teamies", file), "utf8"), text("teamies/" + file));
+    }
     const manifest = fs.readFileSync(path.join(out, "teamies", "plugin.json"), "utf8");
     assert.doesNotMatch(manifest, /hook/);
     const mcp = JSON.parse(fs.readFileSync(path.join(out, "teamies", "mcp.json"), "utf8"));

@@ -15,6 +15,7 @@
     "shortDescription": "Your tasks in Teamies",
     "developerName": "Teamies",
     "category": "Productivity",
+    "privacyPolicyURL": "https://github.com/blicant/teamies-plugin/blob/main/PRIVACY.md",
     "capabilities": [
       "Read",
       "Write"

@@ -1,6 +1,6 @@
 {
   "name": "teamies",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Work with your tasks in Teamies. Your agent takes its next task, logs what it does and asks you when it is stuck.",
   "author": {
     "name": "Teamies",

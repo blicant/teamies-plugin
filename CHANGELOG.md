@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+- Short hooks now have up to 10 seconds to start and finish on busy computers.
+- Finish or close open Codex chats before updating. Codex removes the old plugin files.
+- After updating, review `/hooks` once, trust only commands you recognise and open a new chat.
+- Keep everyday tasks, restarts and lead duties in one shorter skill without extra file reads.
+- Ask “Set up my work” to review a small plan before creating anything.
+- Ask “How is my project going?” for progress, risks and next steps without changing the project.
+
 ## 0.4.0
 
 - Use [the setup guide](AGENT-SETUP.md) to connect and [the workflow guide](AGENT-WORKFLOW.md) to share work.

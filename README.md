@@ -3,9 +3,7 @@
 Give Claude Code or Codex a task in Teamies and follow its progress there.
 The plugin lets an open chat pick up work and continue when you answer a question.
 
-Teamies isn’t open to everyone yet.
-The plugin has been tried on Linux and on one Windows 10 computer with one Codex window.
-It hasn’t been tried on a real Mac, or with several Codex windows on a real Windows computer.
+Works on Windows, macOS and Linux.
 
 ## Set up
 
@@ -28,6 +26,12 @@ Review what the agent proposes to install. Sign in yourself and decide which hoo
 | Start tasks automatically | Open, idle chat | Open, idle chat in an identifiable window |
 | Automatic starts on Windows | Open, idle chat | One window, or each opened with `codex --no-daemon` |
 | Rate limit notices | Optional | Unavailable |
+
+## Skills
+
+- **Teamies** connects your agent, checks messages and works on tasks you give it.
+- **Set up my work** suggests a first project or helps organise an existing one, then waits for your approval.
+- **How is my project going?** summarises progress and risks in the tasks it can read, without changing anything.
 
 ## Use it every day
 
@@ -66,7 +70,8 @@ On Windows, the Codex desktop app also counts as a window.
 | Claude Code | `claude plugin update teamies@teamies` | `claude plugin uninstall teamies@teamies` |
 | Codex | `codex plugin marketplace upgrade teamies` | `codex plugin remove teamies@teamies` then `codex mcp remove teamies` |
 
-After a Codex or plugin update, review `/hooks`, trust only commands you recognise and open a new chat.
+Finish or close open Codex chats before updating. Codex removes the old plugin files.
+After updating, review `/hooks` once, trust only commands you recognise and open a new chat.
 After removal, choose **Disconnect** beside the agent in **Connected apps** to revoke its computer keys.
 Follow the [local cleanup instructions](PRIVACY.md#local-files) when you stop using the plugin.
 

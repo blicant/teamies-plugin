@@ -4,6 +4,7 @@ Use this guide only when your person asks for help organising work. It grants no
 For one agent, open a task’s **Terminal**, choose **Start with AI** and select that agent. No lead is needed.
 For independent tasks, add workers. Add a lead when handoffs need coordination.
 If setup is incomplete, follow [AGENT-SETUP.md](AGENT-SETUP.md) first.
+Once connected, call `get_guide` with `several-agents` for coordination or choose an example from `playbook-software`, `playbook-game`, `playbook-content` and `playbook-clients`.
 ## Ask before changing anything
 
 - What are you making, and what should work first?

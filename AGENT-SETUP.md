@@ -63,16 +63,9 @@ If either program is still missing or returns an error, stop and check the insta
 
 ### Linux · Ubuntu x64
 
-Use a new permanent folder under the user’s account. Never overwrite a download.
+**Git missing** — ask the person to install Git with Ubuntu’s software manager. Check `git --version` again.
 
-**Git missing** — use the distribution’s signed package source. If dependencies are missing, ask the person to install Git through the system software manager.
-
-```sh
-apt-get download git && dpkg-deb -x git_*.deb git
-export PATH="$PWD/git/usr/bin:$PATH" GIT_EXEC_PATH="$PWD/git/usr/lib/git-core"
-```
-
-**Node missing** — use the official Node 24 LTS archive. Stop unless the checksum reports **OK**.
+**Node missing** — use the official Node 24 LTS archive in a new private folder under the user’s account. Stop unless the checksum reports **OK**.
 
 ```sh
 curl -fsSLO "https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt" &&
@@ -84,7 +77,7 @@ tar -xf "$f" &&
 export PATH="$PWD/${f%.tar.xz}/bin:$PATH"
 ```
 
-The exports last for this shell. With the person's permission, persist just those new paths in their own shell profile, using the actual absolute directories in place of the temporary shell variables. Check in a fresh terminal. On other Linux systems use the distribution's software manager for Git and Node.js LTS from `nodejs.org/en/download` for your CPU.
+This PATH lasts for this shell. With permission, add the absolute Node bin directory to the user’s shell profile. Check in a fresh terminal. On other Linux systems use the distribution's software manager for Git and Node.js LTS from `nodejs.org/en/download` for your CPU.
 
 ### macOS
 
@@ -113,7 +106,7 @@ claude mcp login plugin:teamies:teamies
 
 To update an older plugin use `claude plugin update teamies@teamies`. For an unset or incorrect plugin address, confirm the intended change with the person, then use **/plugin configure teamies@teamies** in Claude Code and restart. A manual connection can take precedence. If names or addresses conflict, have the person resolve the old entry in the app's connection settings before continuing. Never create a duplicate to get past an error.
 
-**In the browser**, the person checks the Teamies site, signs in, chooses the workspace and reviews access. Taking tasks needs **Read and write**. Choose **Allow** only if that is the access you want. Only the person can accept the app's trust and permission prompts. If they decline, stop.
+**In the browser**, the person checks the Teamies site, signs in, chooses the workspace and reviews access. Taking tasks needs **Read and write**. Choose **Allow** only if that is the access you want.
 
 ## Check that it worked
 
@@ -128,7 +121,7 @@ Restart the app in your project's folder, open a new chat and say **connect Team
 | Node older than 22 | Select a supported LTS version for this app with your existing version manager. |
 | App too old or no plugin command | Update Codex or Claude Code through its original installer. |
 | Hook failed | Check `node --version` in a fresh terminal and restart the app there with Node 22 or newer available. |
-| Approval required | Read and answer the pending question in the app yourself. |
+| Approval required | Open the app and find the pending question. |
 | codex not found | Reopen a terminal where `codex --version` works and launch Codex there. |
 
 Want several agents to work together? Read [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md).

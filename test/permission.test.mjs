@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import "./own-places.mjs";
 import { signal } from "../teamies/src/permission.mjs";
 import { setTurn } from "../teamies/src/report.mjs";
 import { chatDir, keyConnected, keyFor, startApp, writeJson } from "../teamies/src/state.mjs";
@@ -43,7 +44,10 @@ for (const app of ["codex", "claude"]) {
     assert.equal(await signal(event, context), undefined);
     const { serial } = teamies.reports()[0].body.permission;
     assert.deepEqual(teamies.reports()[0].body, { chat, permission: { serial, open: true } });
-    t.mock.method(Date, "now", () => serial + 20 * 60_000);
+    const later = serial + 20 * 60_000;
+    t.mock.method(Date, "now", () => later);
+    // On Windows the program shows every 30 seconds that it is the same one.
+    fs.utimesSync(path.join(chatDir(dir, chat), "waiter.json"), later / 1_000, later / 1_000);
     await signal({ ...event, hook_event_name: "PostToolUse" }, context);
     assert.deepEqual(teamies.reports()[1].body, { chat, permission: { serial, open: false } });
     teamies.reported = 400;

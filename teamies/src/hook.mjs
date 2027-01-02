@@ -4,15 +4,18 @@
 // grants permissions.
 import fs from "node:fs";
 import path from "node:path";
+import { remove } from "./files.mjs";
 import { markAttempt, offeredKey, offerAtStart, offerAtPrompt, pairingNotice } from "./pairing.mjs";
 import { retryClose, promptContext } from "./restart.mjs";
 import { pickup, discard } from "./delivery.mjs";
 import { newSession, endTurn } from "./rate-limits.mjs";
 import { clearPermission } from "./permission.mjs";
 import { takeTitle } from "./helper-title.mjs";
+import { personWrote, waitsHere } from "./answer-here.mjs";
 import { newTurn, recordWork, rememberTask, remindOnce } from "./unfinished.mjs";
-import { codexAddress, startWaiter } from "./codex.mjs";
+import { codexAddress, isCodexMissing, startWaiter } from "./codex.mjs";
 import { manualReason } from "./wake.mjs";
+import { keptNotice, noteWindow, noteWindowOnce, withNewWindow, withWindow } from "./window-note.mjs";
 import { tell, forgetStart, rememberStart, end, flush, note, setTurn, readTurn, helpersRunning, helperJustFinished } from "./report.mjs";
 import {
   chatDir,
@@ -92,13 +95,16 @@ export async function handle(event, { app, dir, address, pid, record }) {
       if (!event.agent_id && event.hook_event_name === "SessionEnd") endApp(dir, pid);
       return null;
     }
-    if (app !== "codex" || readJson(missing) !== "retry") return promptContext(dir, null, chat, "connector");
-    const from = await codexAddress(signal);
+    const without = readJson(missing);
+    if (app !== "codex" || without !== "retry") {
+      return promptContext(dir, null, chat, without === "codex" ? "codex" : "connector");
+    }
+    const from = await codexAddress(signal, event.cwd);
     if (from === undefined || signal.aborted) return null;
     const origin = originOf(from);
     if (!origin) return promptContext(dir, null, chat, "connector");
     recovered = keyFor(dir, origin);
-    fs.rmSync(missing, { force: true });
+    remove(missing);
     if (deadline - performance.now() > 2_300) await retryClose(dir, recovered, chat).catch(() => {});
   }
   async function finishTurn(limited) {
@@ -109,21 +115,31 @@ export async function handle(event, { app, dir, address, pid, record }) {
   }
   switch (event.hook_event_name) {
     case "SessionStart": {
-      // In the middle of a turn: nothing about the chat has changed.
-      if (event.agent_id || event.source === "compact") return null;
+      if (event.agent_id) return null;
+      // In the middle of a turn: nothing about the chat has changed, but the
+      // AI may have lost the note.
+      if (event.source === "compact") return readKey(dir) ? withWindow(dir, chat, null) : null;
       if (app === "claude" && !event.agent_id) newSession(dir, chat, id);
       setTurn(dir, chat, "idle");
       tidy(dir);
+      // Before anything that waits for the network: the waiting program of
+      // this chat asks as soon as it knows.
+      await noteWindow(dir, chat, event).catch(() => {});
       const startup = AbortSignal.timeout(13_000);
-      const from = app === "codex" ? await codexAddress(startup) : address;
+      const from = app === "codex" ? await codexAddress(startup, event.cwd) : address;
       const origin = originOf(from);
       if (!origin) {
         // Claude /clear can omit the address but keeps its paired window.
         const sameWindow = app === "claude" && event.source === "clear" && chat !== id;
-        if (!event.agent_id && !sameWindow) writeJson(missing, app === "codex" && from === undefined ? "retry" : true);
+        const gone = app === "codex" && from === null && isCodexMissing(event.cwd);
+        if (!event.agent_id && !sameWindow) {
+          // Said again at each start, because it is easy to put right.
+          if (gone) remove(path.join(chatDir(dir, chat), "first-prompt"));
+          writeJson(missing, gone ? "codex" : app === "codex" && from === undefined ? "retry" : true);
+        }
         return null;
       }
-      if (!event.agent_id) fs.rmSync(missing, { force: true });
+      if (!event.agent_id) remove(missing);
       const key = keyFor(dir, origin);
       if (!event.agent_id) await retryClose(dir, key, chat).catch(() => {});
       if (app === "codex") {
@@ -135,16 +151,20 @@ export async function handle(event, { app, dir, address, pid, record }) {
           await tell(dir, key, { chat }, 1_000, reason).catch(() => {});
         }
       }
-      return offerAtStart(dir, chat, key);
+      return withWindow(dir, chat, offerAtStart(dir, chat, key));
     }
     case "UserPromptSubmit": {
       // Codex says this of a helper too, with the chat's own id.
       if (event.agent_id) return null;
       if (signal.aborted) return null;
-      const clearing = clearPermission(dir, chat, deadline).catch(() => {});
+      const clearing = Promise.all([
+        clearPermission(dir, chat, deadline),
+        personWrote(dir, chat, event.prompt),
+      ]).catch(() => {});
       newTurn(dir, chat);
       setTurn(dir, chat, "busy");
       if (app === "codex") pickup(dir, chat, event.prompt);
+      await noteWindowOnce(dir, chat, event).catch(() => {});
       // Codex may take up an old chat again without a new start.
       const key = readKey(dir);
       const status = !key ? "connector" : app === "claude" ? "ready"
@@ -156,7 +176,7 @@ export async function handle(event, { app, dir, address, pid, record }) {
         return offerAtPrompt(dir, chat, key, recovered);
       }
       if (signal.aborted) return null;
-      return promptContext(dir, key, chat, status, deadline);
+      return withNewWindow(dir, chat, await promptContext(dir, key, chat, status, deadline));
     }
     case "Stop": {
       if (event.agent_id) return null;
@@ -165,12 +185,13 @@ export async function handle(event, { app, dir, address, pid, record }) {
           event.background_tasks.some((task) => task?.type === "shell")) return finishTurn(false);
       if (helpersRunning(dir, chat) || helperJustFinished(dir, chat)) return finishTurn(false);
       const reminder = remindOnce(dir, chat, event);
+      const kept = keptNotice(dir, chat);
       if (reminder && app === "claude") {
-        return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reminder.reason } };
+        return { ...kept, hookSpecificOutput: { hookEventName: "Stop", additionalContext: reminder.reason } };
       }
-      if (reminder) return reminder;
+      if (reminder) return { ...kept, ...reminder };
       await finishTurn(false);
-      return pairingNotice(dir, chat);
+      return kept ?? pairingNotice(dir, chat);
     }
     case "StopFailure":
     case "Interrupt":
@@ -196,13 +217,17 @@ export async function handle(event, { app, dir, address, pid, record }) {
       const work = result?.work?.sessionId;
       if (typeof work !== "string" || !/^[a-f0-9]{24}$/.test(work)) return null;
       if (record) {
-        const waiting = result.openQuestions || result.work.blocked || result.stopRequested;
+        const asked = result.forPlugin?.waits === true;
+        if (tool === "start_work" || tool === "finish_work") waitsHere(dir, chat, work, asked);
+        const waiting = asked || result.openQuestions || result.work.blocked || result.stopRequested;
         recordWork(dir, chat, tool, work, waiting, event.tool_input?.taskId);
         if (tool === "finish_work") forgetStart(dir, chat, work);
         if (tool !== "start_work") return null;
       }
       rememberStart(dir, chat, work, result.work.entryId);
-      note(dir, chat, { works: [work] });
+      // Teamies doesn't know yet where this project's tasks start.
+      const place = result.forPlugin?.place === true;
+      note(dir, chat, { works: [work], ...(place ? { place } : {}) });
       await flush(dir, chat, 0);
       return null;
     }

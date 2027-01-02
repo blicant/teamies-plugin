@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import "./own-places.mjs";
 import { fingerprintOf, readKey } from "../teamies/src/state.mjs";
 import { fakeTeamies } from "./fake-teamies.mjs";
 

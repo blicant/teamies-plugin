@@ -38,6 +38,23 @@ test("every program a hook or monitor names is there", () => {
   }
 });
 
+test("Codex finds the programs on Windows, whichever shell runs the hook", () => {
+  const all = Object.values(json("teamies/hooks/codex.json").hooks)
+    .flatMap((groups) => groups.flatMap(({ hooks }) => hooks));
+  assert.ok(all.length > 0);
+  for (const { command, commandWindows } of all) {
+    // PowerShell hands %NAME% on as it is. Codex itself puts the folder in for
+    // ${PLUGIN_ROOT}, before a shell sees the line.
+    assert.doesNotMatch(commandWindows, /%[^%]*%/);
+    assert.match(commandWindows, /^node "\$\{PLUGIN_ROOT\}\\src\\[\w-]+\.mjs" codex( record)?$/);
+    // The same program with the same words as everywhere else.
+    assert.equal(
+      commandWindows.replace("${PLUGIN_ROOT}", "$PLUGIN_ROOT").replaceAll("\\", "/"),
+      command,
+    );
+  }
+});
+
 test("no hook answers a permission question", () => {
   for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
     const events = Object.keys(json(`teamies/${file}`).hooks);
@@ -78,10 +95,13 @@ test("the app waits until a new key is noted", () => {
 });
 
 test("no address of a Teamies in any file", () => {
-  // Pages people may read, and names nobody owns.
+  // Pages people may read, and names nobody owns. nodejs.org: where the setup
+  // guide gets Node, so this name alone.
   const known =
-    /^(\w+:\w+@)?(github\.com|agent-plugins\.org|www\.apache\.org|127\.0\.0\.1|[\w.]*example(\.com)?|<)/;
-  for (const file of files.filter((name) => !name.endsWith(".png"))) {
+    /^(\w+:\w+@)?(github\.com|agent-plugins\.org|www\.apache\.org|nodejs\.org$|127\.0\.0\.1|[\w.]*example(\.com)?|<)/;
+  // Every way to write a repository's address, with made-up names.
+  const examples = path.join("test", "repository-examples.json");
+  for (const file of files.filter((name) => !name.endsWith(".png") && name !== examples)) {
     for (const [, host] of text(file).matchAll(/(?:https?|wss?):\/\/([^\s/"'`)$]+)/g)) {
       assert.match(host, known, `${file}: ${host}`);
     }

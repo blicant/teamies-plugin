@@ -9,8 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { patiently, remove } from "./files.mjs";
 import { rememberSetting } from "./rate-limits.mjs";
 import { closeReceipt } from "./restart.mjs";
+import { keep, placeHeader, windowNote } from "./window-note.mjs";
 import { call, pauseMs } from "./api.mjs";
 import {
   chatDir,
@@ -30,12 +32,12 @@ const PER_CALL = 50;
 export function setTurn(dir, chat, turn) {
   const folder = chatDir(dir, chat);
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path.join(folder, "turn"), turn, { mode: 0o600 });
+  patiently(() => fs.writeFileSync(path.join(folder, "turn"), turn, { mode: 0o600 }));
 }
 export function readTurn(dir, chat) {
   const file = path.join(chatDir(dir, chat), "turn");
   try {
-    const busy = fs.readFileSync(file, "utf8") === "busy";
+    const busy = patiently(() => fs.readFileSync(file, "utf8")) === "busy";
     return { busy, at: fs.statSync(file).mtimeMs };
   } catch {
     return { busy: false, at: 0 };
@@ -61,7 +63,10 @@ export function helperJustFinished(dir, chat) {
   return elapsed >= 0 && elapsed < 5 * 60_000;
 }
 
-/** Notes one thing. `event`: { works } | { helper } | { done } | { reason } | {}. */
+/**
+ * Notes one thing. `event`: { works, place } | { helper } | { done } |
+ * { reason } | {}. `place`: Teamies asked where the chat is open.
+ */
 export function note(dir, chat, event) {
   const folder = chatDir(dir, chat);
   const { helper, done } = event;
@@ -71,7 +76,7 @@ export function note(dir, chat, event) {
     // Claude Code also ends helpers of its own that never began for us.
     if (!fs.existsSync(file)) return false;
     writeJson(path.join(folder, "helper-finished"), { at: Date.now() });
-    fs.rmSync(file, { force: true });
+    remove(file);
   }
   const time = String(Date.now()).padStart(15, "0");
   const name = `e-${time}-${randomBytes(4).toString("hex")}.json`;
@@ -92,11 +97,11 @@ function lock(folder) {
   const file = path.join(folder, "lock");
   try {
     fs.mkdirSync(file);
-    return () => fs.rmSync(file, { recursive: true, force: true });
+    return () => remove(file);
   } catch {
     try {
       if (Date.now() - fs.statSync(file).mtimeMs > LOCK_OLD_MS) {
-        fs.rmSync(file, { recursive: true, force: true });
+        remove(file);
       }
     } catch {
       // Let go this very moment.
@@ -131,8 +136,8 @@ export async function flush(dir, chat, together = TOGETHER_MS) {
 }
 
 /** One report. A key that has ended is dropped: the next chat makes another. */
-export async function tell(dir, key, report, timeout, reason) {
-  const answer = await call(key, "chat", report, timeout, reason);
+export async function tell(dir, key, report, timeout, reason, { note = windowNote(dir, report.chat), place } = {}) {
+  const answer = await call(key, "chat", report, timeout, reason, note?.window, place);
   if (answer.status === 401) dropKey(dir, key.key);
   if (answer.status === 204 && !report.ended && !report.permission) {
     rememberSetting(dir, report.chat, key, answer.rateLimits);
@@ -143,7 +148,7 @@ export async function tell(dir, key, report, timeout, reason) {
 async function sendSome(dir, chat, folder) {
   const names = waiting(folder).slice(0, PER_CALL);
   const forget = () => {
-    for (const name of names) fs.rmSync(path.join(folder, name), { force: true });
+    for (const name of names) remove(path.join(folder, name));
   };
   const key = readKey(dir);
   if (!key?.connected) {
@@ -154,7 +159,9 @@ async function sendSome(dir, chat, folder) {
   const events = names.map((name) => readJson(path.join(folder, name)));
   const report = merge(events.filter(Boolean));
   const reason = events.find((e) => e?.reason)?.reason;
-  const { status, retryAfter } = await tell(dir, key, { chat, ...report }, undefined, reason)
+  const note = windowNote(dir, chat);
+  const place = events.some((e) => e?.place) ? placeHeader(note) : undefined;
+  const { status, retryAfter, keep: tokens } = await tell(dir, key, { chat, ...report }, undefined, reason, { note, place })
     // Not reachable.
     .catch(() => ({ status: 503, retryAfter: 0 }));
   if (status >= 500 || status === 429) {
@@ -164,6 +171,7 @@ async function sendSome(dir, chat, folder) {
   }
   // Told (204), or a refusal that is the same the second time.
   forget();
+  await keep(dir, chat, note, tokens).catch(() => {});
   return true;
 }
 
@@ -174,7 +182,7 @@ const startFile = (dir, chat, key, work) =>
 
 export function forgetStart(dir, chat, work) {
   const key = readKey(dir);
-  if (key?.connected) fs.rmSync(startFile(dir, chat, key, work), { force: true });
+  if (key?.connected) remove(startFile(dir, chat, key, work));
 }
 
 export function rememberStart(dir, chat, work, entry) {
@@ -196,7 +204,7 @@ export async function end(dir, chat, normal = true) {
     : [];
   const send = known && normal && key?.connected && closeReceipt(dir, key, chat, closedStarts);
   try {
-    fs.rmSync(folder, { recursive: true, force: true });
+    remove(folder);
   } catch {
     // Windows keeps a folder that a program still watches; its files are gone.
   }

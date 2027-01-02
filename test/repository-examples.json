@@ -1,0 +1,110 @@
+{
+  "same": [
+    ["https://github.com/northline/site", "github.com/northline/site"],
+    ["https://github.com/northline/site.git", "github.com/northline/site"],
+    ["https://github.com/northline/site/", "github.com/northline/site"],
+    ["https://github.com/northline/site.git/", "github.com/northline/site"],
+    ["HTTPS://GitHub.com/Northline/Site.git", "github.com/northline/site"],
+    ["http://github.com/northline/site", "github.com/northline/site"],
+    ["https://www.github.com/northline/site", "github.com/northline/site"],
+    [
+      "https://sara:secret@github.com/northline/site.git",
+      "github.com/northline/site"
+    ],
+    ["https://token@github.com/northline/site", "github.com/northline/site"],
+    [
+      "https://github.com/sara_northline/site",
+      "github.com/sara_northline/site"
+    ],
+    [
+      "https://sara:p@ss@github.com/northline/site",
+      "github.com/northline/site"
+    ],
+    [
+      "https://github.com/northline/site?token=secret#x",
+      "github.com/northline/site"
+    ],
+    ["git@github.com:northline/site.git", "github.com/northline/site"],
+    ["git@github.com:/northline/site.git", "github.com/northline/site"],
+    ["github.com:northline/site", "github.com/northline/site"],
+    ["ssh://git@github.com/northline/site.git", "github.com/northline/site"],
+    ["ssh://git@github.com:22/northline/site.git", "github.com/northline/site"],
+    [
+      "ssh://git@ssh.github.com:443/northline/site.git",
+      "github.com/northline/site"
+    ],
+    [
+      "git+ssh://git@github.com/northline/site.git",
+      "github.com/northline/site"
+    ],
+    ["git://github.com/northline/site.git", "github.com/northline/site"],
+    ["https://git.example.com:8443/team/app.git", "git.example.com/team/app"],
+    ["ssh://git@git.example.com:2222/team/app.git", "git.example.com/team/app"],
+    ["https://gitlab.com/group/sub/app.git", "gitlab.com/group/sub/app"],
+    ["git@gitlab.com:group/sub/app.git", "gitlab.com/group/sub/app"],
+    ["ssh://git@altssh.gitlab.com:443/group/app.git", "gitlab.com/group/app"],
+    ["git@10.0.0.4:team/app.git", "10.0.0.4/team/app"],
+    [
+      "https://acme@dev.azure.com/acme/shop/_git/web",
+      "dev.azure.com/acme/shop/web"
+    ],
+    ["git@ssh.dev.azure.com:v3/acme/shop/web", "dev.azure.com/acme/shop/web"],
+    ["  https://github.com/northline/site  ", "github.com/northline/site"],
+    [
+      "https://github.com/northline/site/tree/main/src",
+      "github.com/northline/site"
+    ],
+    [
+      "https://github.com/Northline/Site/blob/main/README.md?plain=1#L3",
+      "github.com/northline/site"
+    ],
+    ["https://github.com/northline/site/issues", "github.com/northline/site"],
+    [
+      "https://github.com/northline/site/pull/12/files",
+      "github.com/northline/site"
+    ],
+    [
+      "https://www.gitlab.com/group/sub/app/-/tree/main/src",
+      "gitlab.com/group/sub/app"
+    ],
+    [
+      "https://gitlab.com/group/sub/app/-/merge_requests/7?tab=diffs",
+      "gitlab.com/group/sub/app"
+    ],
+    ["https://gitlab.com/group/app/-/blob/main/a.md", "gitlab.com/group/app"],
+    ["https://gitlab.com/group/app/issues/3", "gitlab.com/group/app"],
+    ["https://gitlab.com/group/app/merge_requests/3/", "gitlab.com/group/app"],
+    ["https://git.example.com/team/app/-/pipelines", "git.example.com/team/app"]
+  ],
+  "none": [
+    "",
+    "site",
+    "/home/sara/northline/site",
+    "../site",
+    "./site.git",
+    "~/site",
+    "file:///home/sara/site",
+    "C:\\work\\site",
+    "C:/work/site",
+    "\\\\server\\share\\site",
+    "https://github.com/",
+    "https://github.com/../site",
+    "https:///northline/site",
+    "ext::sh -c whoami",
+    "git@github.com:",
+    "https://github.com/northline",
+    "https://github.com/gitlab.com/website",
+    "git@github.com:north.line/site.git",
+    "https://github.com/settings/profile",
+    "https://github.com/orgs/northline/repositories",
+    "https://gitlab.com/group",
+    "https://gitlab.com/groups/northline/-/issues",
+    "https://gitlab.com/-/profile"
+  ],
+  "nicknames": [
+    "git@github.com-work:northline/site.git",
+    "ssh://git@github.com-work/northline/site.git",
+    "gh:northline/site",
+    "work:northline/site"
+  ]
+}

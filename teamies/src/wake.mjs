@@ -13,8 +13,10 @@ const version = versionOfPlugin();
 
 export function manualReason(status) {
   switch (status) {
-    case "windows": return "windows";
+    // Without the command there is no queue either.
+    case "codex":
     case "queue": return "no_queue";
+    case "several":
     case "window": return "no_window";
   }
 }
@@ -24,6 +26,6 @@ export function pluginHeader(name, reason) {
   // Only the waiting program can say it is actually waiting.
   const wake = name === "waiting"
     ? typeof WebSocket === "function" ? "yes" : "no_socket"
-    : ["windows", "no_queue", "no_window"].includes(reason) ? reason : null;
+    : ["no_queue", "no_window"].includes(reason) ? reason : null;
   return { "x-teamies-plugin": version + (wake ? "; wake=" + wake : "") };
 }

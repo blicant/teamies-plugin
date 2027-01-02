@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import "./own-places.mjs";
 import { handle } from "../teamies/src/hook.mjs";
 import { setTurn, tell } from "../teamies/src/report.mjs";
 import { keyConnected, keyFor, readKey, startApp } from "../teamies/src/state.mjs";

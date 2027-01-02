@@ -5,7 +5,7 @@ import { manualReason, pluginHeader } from "../teamies/src/wake.mjs";
 test("only known reasons can leave a manual chat", () => {
   const version = pluginHeader("chat")["x-teamies-plugin"];
   assert.match(version, /^\d+\.\d+\.\d+$/);
-  for (const [status, reason] of [["windows", "windows"], ["window", "no_window"], ["queue", "no_queue"]]) {
+  for (const [status, reason] of [["codex", "no_queue"], ["window", "no_window"], ["queue", "no_queue"]]) {
     assert.deepEqual(pluginHeader("chat", manualReason(status)), {
       "x-teamies-plugin": version + "; wake=" + reason,
     });

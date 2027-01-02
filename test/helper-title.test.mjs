@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import "./own-places.mjs";
 import { handle } from "../teamies/src/hook.mjs";
 import { shortTitle, takeTitle } from "../teamies/src/helper-title.mjs";
 import { chatDir, keyConnected, keyFor } from "../teamies/src/state.mjs";

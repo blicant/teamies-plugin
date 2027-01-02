@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Use [the setup guide](AGENT-SETUP.md) to connect and [the workflow guide](AGENT-WORKFLOW.md) to share work.
+- Start project tasks in the right repository or folder.
+- Confirm a project’s place once. A task in the wrong place waits for your answer.
+- The plugin compares Git remotes by code and shares the selected repository name as [described here](PRIVACY.md).
+- With your approval, `teamies.json` identifies a folder across computers and distinguishes copies.
+- Codex on Windows can start tasks in one window or several opened with `codex --no-daemon`.
+- Windows hooks work across shells and explain when Codex cannot start a task.
+
 ## 0.3.6
 
 - Paired chats report the plugin version and whether they can start tasks automatically. Codex can explain when Windows, a missing queue or an unrecognised window prevents automatic starts.

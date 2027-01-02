@@ -17,41 +17,41 @@ import {
   claimApp,
   writeJson,
 } from "./state.mjs";
+import { MISSING, findCodex, runCodex } from "./windows-command.mjs";
+import { hasItsWindow, isHeld, startOnWindows, waiterIsFresh } from "./windows-start.mjs";
 
 const run = promisify(execFile);
 const windows = process.platform === "win32";
 export const SENTENCE =
-  "Teamies: call next_task with resume false. Follow begin. If next is null, stop.";
+  "Teamies: call next_task with resume false, and your window value if you have one. Follow begin. If next is null, stop.";
 export const wake = (kind) => {
   if (kind === "task") return SENTENCE;
-  if (kind === "resume") return "Teamies: call next_task with resume true. Follow begin. If next is null, stop.";
+  if (kind === "resume") return "Teamies: call next_task with resume true, and your window value if you have one. Follow begin. If next is null, stop.";
   if (kind === "legacy") return "Teamies: something waits for you. Call next_task or check_messages.";
   return "Teamies: call check_messages.";
 };
 const THREAD = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const WAIT = fileURLToPath(new URL("wait.mjs", import.meta.url));
 
-// On Windows "codex" may be a script, which only a shell can start. Every
-// argument here is a fixed word or an id that was checked. It never runs in
-// the project's folder: Windows would start a "codex" that lies there, and a
-// project's own settings could name another address.
-const codex = (args, signal) =>
-  run("codex", windows ? args.map((arg) => `"${arg}"`) : args, {
-    cwd: os.homedir(),
-    timeout: 5_000,
-    signal,
-    shell: windows,
-    windowsHide: true,
-  });
+// It never runs in the project's folder: a project's own settings could name
+// another address. `project` is that folder, for Windows, which could find a
+// program in it (windows-command.mjs).
+const codex = (args, signal, project) =>
+  windows
+    ? runCodex(args, { signal, project })
+    : run("codex", args, { cwd: os.homedir(), timeout: 5_000, signal, windowsHide: true });
 
 // An absent CLI or unsupported subcommand is conclusive. A timeout,
 // interrupted command or malformed answer is not.
-const unsupported = (error) => error.code === "ENOENT" || error.code === 2;
+const unsupported = (error) => error.code === (windows ? MISSING : "ENOENT") || error.code === 2;
 
-export async function codexAddress(signal) {
+/** Windows alone says so in words of its own, with what to do. */
+export const isCodexMissing = (project) => windows && !findCodex(process.env, project);
+
+export async function codexAddress(signal, project) {
   if (process.env.TEAMIES_ADDRESS) return process.env.TEAMIES_ADDRESS;
   try {
-    const { stdout } = await codex(["mcp", "get", "teamies", "--json"], signal);
+    const { stdout } = await codex(["mcp", "get", "teamies", "--json"], signal, project);
     return JSON.parse(stdout)?.transport?.url ?? null;
   } catch (error) {
     const absent = error.code === 1 && /No MCP server named ['"]teamies['"] found/.test(error.stderr);
@@ -59,8 +59,8 @@ export async function codexAddress(signal) {
   }
 }
 
-const hasQueue = (signal) =>
-  codex(["queue", "--help"], signal).then(
+const hasQueue = (signal, project) =>
+  codex(["queue", "--help"], signal, project).then(
     ({ stdout }) => stdout.trim() ? stdout.includes("--thread") && stdout.includes("--message") : undefined,
     (error) => unsupported(error) ? false : undefined,
   );
@@ -74,13 +74,21 @@ export const queue = (chat, kind) =>
 
 const waiterFile = (dir, chat) => path.join(chatDir(dir, chat), "waiter.json");
 export const waiterOf = (dir, chat) => readJson(waiterFile(dir, chat))?.pid;
+export function waiterRunsIn(folder) {
+  const file = path.join(folder, "waiter.json");
+  const pid = readJson(file)?.pid;
+  return Boolean(pid) && isAlive(pid) && (!windows || waiterIsFresh(file));
+}
+export const waiterRuns = (dir, chat) => waiterRunsIn(chatDir(dir, chat));
 
 /** A fixed status for this chat. An inconclusive probe returns undefined. */
 export async function startWaiter(dir, chat, event, signal) {
-  const running = waiterOf(dir, chat);
-  if (running && isAlive(running)) return "ready";
-  if (windows) return "windows";
+  if (waiterRuns(dir, chat)) {
+    if (!windows) return "ready";
+    if (hasItsWindow(dir, chat)) return isHeld(dir, chat) ? "several" : "ready";
+  }
   if (!THREAD.test(chat)) return "chat";
+  if (windows) return startOnWindows(dir, chat, event, signal, { hasQueue, program: WAIT, waiterFile });
   const [supported, window] = await Promise.all([
     hasQueue(signal),
     windowOf(dir, event, chat, signal).catch(() => undefined),

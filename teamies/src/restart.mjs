@@ -3,9 +3,11 @@
 // stops a hook partway through its last request.
 import fs from "node:fs";
 import path from "node:path";
+import { remove } from "./files.mjs";
 import { call } from "./api.mjs";
 import { wake } from "./codex.mjs";
 import { chatDir, listFiles, readJson, shortHash, writeJson, writeNewJson } from "./state.mjs";
+import { windowFor } from "./window-note.mjs";
 
 const prefix = (key) => "closing-" + shortHash(key.key) + "-";
 const marker = (dir, key) => path.join(dir, "restart-" + shortHash(key.key));
@@ -16,7 +18,7 @@ async function send(key, file, report) {
   if (answer.status === 400 && report.closedStarts) {
     answer = await call(key, "chat", { chat: report.chat, ended: true }, 1_000);
   }
-  if (answer.status === 204 || answer.status === 401) fs.rmSync(file, { force: true });
+  if (answer.status === 204 || answer.status === 401) remove(file);
   return answer.status;
 }
 
@@ -37,7 +39,7 @@ export async function retryClose(dir, key, chat) {
     if (!report?.ended) return;
     // Never replay a close over an app that has reopened the very same chat.
     if (report.chat === chat || Date.now() - fs.statSync(file).mtimeMs >= day) {
-      fs.rmSync(file, { force: true });
+      remove(file);
       return;
     }
     await send(key, file, report).catch(() => {});
@@ -53,9 +55,9 @@ export async function onPrompt(dir, key, chat, deadline = Infinity) {
   if (!pending || Date.now() - pending.at >= day) return;
   const remaining = Math.min(1_500, Math.floor(deadline - performance.now()));
   if (remaining < 250) return;
-  const response = await call(key, "waiting", { chat, resume: true }, remaining);
+  const response = await call(key, "waiting", { chat, resume: true }, remaining, undefined, windowFor(dir, chat));
   if (response.status !== 200) return;
-  fs.rmSync(file, { force: true });
+  remove(file);
   const kind = response.body?.waiting;
   if (response.body?.on && ["message", "answers", "resume", "task"].includes(kind)) {
     return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: wake(kind) } };
@@ -64,12 +66,17 @@ export async function onPrompt(dir, key, chat, deadline = Infinity) {
 
 // Only plugin-owned text can reach the chat, never a probe error or an address.
 const notices = new Map([
-  ["windows", "The Teamies plugin can’t start tasks automatically in Codex on Windows. Write “check Teamies” or run Codex in Ubuntu under WSL."],
+  ["codex", "The Teamies plugin couldn’t find the command “codex” on this computer. Open a new terminal, check that “codex --version” works there, and start Codex from it."],
   ["connector", "The plugin couldn’t find the Teamies connector. Check your connection in the app, then open a new chat and write “connect Teamies”."],
   ["queue", "This Codex can’t queue tasks in an open chat. Write “check Teamies” or update the Codex CLI and open a new chat."],
   ["chat", "The plugin can’t identify this Codex chat. Write “check Teamies” or open a new chat in the Codex CLI."],
   ["window", "The plugin can’t tell which Codex terminal to use. Write “check Teamies” here or open a new chat in a single terminal for this folder."],
 ]);
+// In exactly these words, and only Windows has this case.
+notices.set("several", "Several Codex windows are open. Write check Teamies here, or keep only one open.");
+if (process.platform === "win32") {
+  notices.set("window", "The plugin can’t tell which Codex window this chat is in. Write “check Teamies” here, or open Codex in a new terminal.");
+}
 
 // Only the first conclusive main prompt gets the availability note. An atomic marker
 // keeps simultaneous hooks from repeating it. Store no prompt or response.
@@ -77,7 +84,9 @@ export async function promptContext(dir, key, chat, status, deadline) {
   // Unknown leaves both the first-prompt note and restart receipt intact.
   // A later prompt will retry without a speculative waiting request.
   if (status !== "ready" && !notices.has(status)) return null;
-  const first = writeNewJson(path.join(chatDir(dir, chat), "first-prompt"), true);
+  // A second window can open later, when the first prompt is long over.
+  const once = status === "several" ? "said-several" : "first-prompt";
+  const first = writeNewJson(path.join(chatDir(dir, chat), once), true);
   if (status === "ready") return null;
   const restart = key?.connected
     ? await onPrompt(dir, key, chat, deadline).catch(() => null) : null;

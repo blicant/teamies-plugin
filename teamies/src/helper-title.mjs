@@ -2,6 +2,7 @@
 // label may cross the gap between the tool call and SubagentStart.
 import fs from "node:fs";
 import path from "node:path";
+import { patiently, remove } from "./files.mjs";
 import { chatDir, chatOfApp, isMain, listFiles, readJson, readKey, shortHash, writeJson } from "./state.mjs";
 
 export function shortTitle(value) {
@@ -28,7 +29,7 @@ export function rememberTitle(event, { dir, app, pid }) {
   const type = claude ? input?.subagent_type || "general-purpose" : input?.agent_type || "default";
   const folder = chatDir(dir, chatOfApp(dir, pid, event.session_id));
   const file = path.join(folder, prefix(type) + shortHash(event.tool_use_id) + ".json");
-  if (event.hook_event_name === "PostToolUseFailure") return fs.rmSync(file, { force: true });
+  if (event.hook_event_name === "PostToolUseFailure") return remove(file);
   if (event.hook_event_name !== "PreToolUse") return;
   const key = readKey(dir);
   if (!key?.connected) return;
@@ -56,7 +57,7 @@ export function takeTitle(dir, chat, type) {
     const source = path.join(folder, file);
     const pending = readJson(source);
     try {
-      fs.unlinkSync(source);
+      patiently(() => fs.unlinkSync(source));
     } catch {
       // Another hook claimed it.
       continue;

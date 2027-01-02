@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { patiently, remove } from "./files.mjs";
 import { wake } from "./codex.mjs";
 import { chatDir, listFiles, readJson, readKey, shortHash, writeJson, writeNewJson } from "./state.mjs";
 
@@ -27,15 +28,15 @@ export function pickup(dir, chat, prompt) {
   const entry = readJson(queued(folder));
   if (!entry || prompt !== wake(entry.kind)) return;
   if (isMessage(entry.kind)) takeMessage(dir, chat);
-  if (isWork(entry.name)) fs.rmSync(path.join(folder, entry.name), { force: true });
-  fs.rmSync(queued(folder), { force: true });
+  if (isWork(entry.name)) remove(path.join(folder, entry.name));
+  remove(queued(folder));
 }
 
 export function discard(dir, chat) {
   const folder = outbox(dir, chat);
   if (!folder) return;
   for (const file of [inbox(folder), queued(folder), accepted(folder), ...work(folder).map((f) => path.join(folder, f))]) {
-    fs.rmSync(file, { force: true });
+    remove(file);
   }
 }
 
@@ -44,7 +45,7 @@ export function takeMessage(dir, chat) {
   const folder = outbox(dir, chat);
   if (!folder) return false;
   try {
-    fs.unlinkSync(inbox(folder));
+    patiently(() => fs.unlinkSync(inbox(folder)));
     return true;
   } catch {
     return false;
@@ -59,7 +60,7 @@ function reserve(folder, entry) {
     if (readJson(accepted(folder))?.id === previous.id) return false;
     // The CLI times out after five seconds. Allow a second five for exit.
     if (Date.now() - previous.at < 10_000) return false;
-    fs.rmSync(queued(folder), { force: true });
+    remove(queued(folder));
   }
   return writeNewJson(queued(folder), entry);
 }
@@ -97,8 +98,8 @@ export function delivery({ dir, chat, codex, say, times, canSend, onSend }) {
       // A prompt can start before the command exits. A separate receipt
       // never re-creates a latch already removed by UserPromptSubmit.
       if (codex) writeJson(accepted(folder), { id });
-      else if (message) fs.rmSync(inbox(folder), { force: true });
-      if (file) fs.rmSync(file, { force: true });
+      else if (message) remove(inbox(folder));
+      if (file) remove(file);
       delay = times.retryFrom;
       onSend();
     } catch {
@@ -106,7 +107,7 @@ export function delivery({ dir, chat, codex, say, times, canSend, onSend }) {
       // already removed the work marker, even if the CLI then timed out.
       if (codex) {
         if (readJson(queued(folder))?.id !== id) return;
-        fs.rmSync(queued(folder), { force: true });
+        remove(queued(folder));
       }
       timer = setTimeout(() => {
         timer = undefined;

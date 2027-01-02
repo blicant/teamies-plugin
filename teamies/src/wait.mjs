@@ -4,7 +4,8 @@
 //     prints starts a turn of the AI, and so would its end. So it prints only
 //     when something waits, and never ends while the chat is open.
 //   Codex: `node wait.mjs <data folder> codex <chat> <window>`, started by
-//     the hook (codex.mjs). `window` is the number of its program.
+//     the hook (codex.mjs). `window` is the number of its program, on Windows
+//     with its start, and then the same of Codex' server (windows-wait.mjs).
 import fs from "node:fs";
 import { watchWindow } from "./window-exit.mjs";
 
@@ -32,14 +33,16 @@ import {
   readKey,
   startApp,
 } from "./state.mjs";
+import { keep, windowSoon } from "./window-note.mjs";
+import { stayWith } from "./windows-wait.mjs";
 
 export const LEGACY = "Teamies: a task waits for you. Call next_task and follow its begin.";
 const PROTOCOL = "teamies.agent.v1";
 // A chat that nobody has written in yet hasn't seen the names of its tools.
 const FIND = "If you don't see that tool, search your tools for it.";
 export const LINES = {
-  resume: `Teamies: call next_task with resume true. Follow begin. If next is null, stop. ${FIND}`,
-  task: `Teamies: call next_task with resume false. Follow begin. If next is null, stop. ${FIND}`,
+  resume: `Teamies: call next_task with resume true, and your window value if you have one. Follow begin. If next is null, stop. ${FIND}`,
+  task: `Teamies: call next_task with resume false, and your window value if you have one. Follow begin. If next is null, stop. ${FIND}`,
   message: `Teamies: call check_messages. Follow each message’s handling instructions. ${FIND}`,
   answers: `Teamies: the person you work for answered your questions. Call check_messages. ${FIND}`,
 };
@@ -54,6 +57,8 @@ const TOO_MANY = 4429;
 
 const MINUTE = 60_000;
 export const TIMES = {
+  /** The hook of a new chat looks at its folder within this. */
+  window: 3_000,
   /** Is the line alive, is the app still there, did the turn end. */
   beat: 30_000,
   /** A dead line is noticed after this. */
@@ -91,6 +96,10 @@ export function startWaiting({
   appRuns = () => true,
   /** Whether the chat still wants this program. */
   wanted = () => true,
+  /** Whether the app is certainly where this chat is: only Windows can doubt. */
+  sure = () => true,
+  /** Hears how the last call to Teamies went. */
+  heardBack = () => {},
   say,
   codex = false,
   exit,
@@ -103,7 +112,11 @@ export function startWaiting({
   let pong = 0;
   let timer = null;
   let asking = false;
+  /** The hook had its time to say which place the chat is open in. */
+  let looked = false;
   let ended = false;
+  /** It wasn't sure for a while. */
+  let held = false;
   let sending = false;
   let recover = true;
   let retry = times.retryFrom;
@@ -130,7 +143,7 @@ export function startWaiting({
 
   const pending = delivery({
     dir, chat, codex, times,
-    canSend: () => !ended && using && !busy() && appRuns() && wanted() && readKey(dir)?.key === using,
+    canSend: () => !ended && using && !busy() && appRuns() && sure() && wanted() && readKey(dir)?.key === using,
     say: (kind) => say(kind === "legacy" ? LEGACY : LINES[kind]),
     onSend: () => {
       toldAt = Date.now();
@@ -214,6 +227,10 @@ export function startWaiting({
   async function ask() {
     if (ended) return;
     if (!appRuns() || !wanted()) return stop();
+    if (!sure()) {
+      held = true;
+      return drop();
+    }
     if (asking) {
       missed = true;
       return;
@@ -229,15 +246,22 @@ export function startWaiting({
       ? openedAt > 0 && now - openedAt >= times.renew
       : now >= noLineBefore;
     try {
-      let answer = await call(key, "waiting", { chat, pass, ...(recover ? { resume: true } : {}) });
+      const note = await windowSoon(dir, chat, looked ? 0 : times.window);
+      looked = true;
+      const question = (body) => call(key, "waiting", { chat, pass, ...body }, undefined, undefined, note?.window);
+      let answer = await question(recover ? { resume: true } : {});
       // A server from before recovery accepts only the old request.
       if (!ended && recover && answer.status === 400) {
         recover = false;
-        answer = await call(key, "waiting", { chat, pass });
+        answer = await question({});
       }
       if (ended) return;
+      heardBack(answer.status, answer.body?.on === true);
       await heard(answer, key.key, pass);
+      // Its person said Yes where this chat is open.
+      if (answer.keep) await keep(dir, chat, note, answer.keep).catch(() => {});
     } catch {
+      heardBack(0, false);
       laterAgain();
     } finally {
       asking = false;
@@ -281,6 +305,15 @@ export function startWaiting({
   function check() {
     if (ended) return;
     if (!appRuns() || !wanted()) return void stop();
+    // Nothing is asked while nothing could start: another computer may.
+    if (!sure()) {
+      held = true;
+      return drop();
+    }
+    if (held) {
+      held = false;
+      void ask();
+    }
     const turn = readTurn(dir, chat);
     const over = !turn.busy && turn.at !== lastTurn;
     lastTurn = turn.at;
@@ -362,13 +395,17 @@ export function startWaiting({
 }
 
 if (isMain(import.meta.url)) {
-  const [dir, app, thread, window] = process.argv.slice(2);
+  const [dir, app, thread, window, server] = process.argv.slice(2);
   const codex = app === "codex";
   const chat = codex ? thread : process.env.CLAUDE_CODE_SESSION_ID;
-  const pid = Number(codex ? window : process.env.CLAUDE_PID) || null;
-  const appRuns = () => !pid || isAlive(pid);
+  // On Windows the window is its number together with its start.
+  const onWindows = codex && process.platform === "win32";
+  const pid = Number(codex ? (onWindows ? parseInt(window, 10) : window) : process.env.CLAUDE_PID) || null;
+  const place = onWindows ? window : pid;
+  let beside;
+  const appRuns = () => beside ? beside.isOpen() : !pid || isAlive(pid);
   const exit = () => {
-    if (dir && !appRuns()) endApp(dir, pid);
+    if (dir && !appRuns()) endApp(dir, place);
     process.exit(0);
   };
   // Whatever goes wrong, ending would start a turn of the AI.
@@ -380,7 +417,7 @@ if (isMain(import.meta.url)) {
   } else if (codex) {
     // Another chat may have its window now.
     const wanted = () =>
-      waiterOf(dir, chat) === process.pid && chatOfWindow(dir, pid) === chat;
+      waiterOf(dir, chat) === process.pid && chatOfWindow(dir, place) === chat;
     const say = (line) => {
       if (line === LINES.resume) return queue(chat, "resume");
       if (line === LINES.task) return queue(chat, "task");
@@ -389,18 +426,26 @@ if (isMain(import.meta.url)) {
     // Codex says nothing when a turn fails, at a usage limit for example, and
     // its queue waits for the end of a turn by itself.
     const times = { ...TIMES, turn: 30 * MINUTE };
-    let waiter;
-    watchWindow(pid, (clean) => {
-      if (!wanted()) return;
+    let waiter, start;
+    const gone = (clean) => {
+      if (!wanted()) return onWindows && !waiter ? exit() : undefined;
       if (waiter) return void waiter.stop(clean);
       clearTimeout(start);
       const normal = clean && !readTurn(dir, chat).busy && !helpersRunning(dir, chat);
       void end(dir, chat, normal).finally(exit);
-    });
-    // The file with this program's number is written right after its start.
-    const start = setTimeout(() => {
-      waiter = startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex });
-    }, 1_000);
+    };
+    const begin = (more) => {
+      waiter = startWaiting({ dir, chat, appRuns, wanted, say, exit, times, codex, ...more });
+    };
+    if (onWindows) {
+      beside = stayWith({
+        dir, chat, window, server, wanted, say, begin, gone, leave: exit,
+      });
+    } else {
+      watchWindow(pid, gone);
+      // The file with this program's number is written right after its start.
+      start = setTimeout(begin, 1_000);
+    }
   } else {
     startApp(dir, pid, chat);
     const say = (line) => new Promise((resolve, reject) => {

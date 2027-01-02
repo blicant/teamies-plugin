@@ -27,12 +27,17 @@ jobs:
         run: node scripts/check-version.mjs "$BASE"
 
   tests:
-    name: Tests (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: Tests (Node ${{ matrix.node }}${{ matrix.os == 'windows-latest' && ', Windows' || '' }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         node: [22, 24]
+        include:
+          - os: windows-latest
+            node: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +45,30 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      - run: node --test 'test/*.test.mjs'
+      # The limit is only for a test that hangs.
+      - run: node --test --test-timeout=180000 'test/*.test.mjs'
+
+  real-codex:
+    name: Real Codex on Windows (${{ matrix.as }})
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Codex has its background server only for an ordinary user.
+        as: [administrator, ordinary user]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global @openai/codex@0.180.0
+      - if: matrix.as == 'administrator'
+        run: node test/windows/real-codex.mjs
+      - if: matrix.as == 'ordinary user'
+        run: ./test/windows/as-user.ps1
 
   manifests:
     name: Manifests

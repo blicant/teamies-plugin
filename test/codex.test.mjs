@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import "./own-places.mjs";
 import { closeReceipt } from "../teamies/src/restart.mjs";
 import { SENTENCE, waiterOf } from "../teamies/src/codex.mjs";
 import { chatOfWindow, fingerprintOf, isAlive, keyConnected, readKey } from "../teamies/src/state.mjs";
@@ -14,7 +15,9 @@ import { fakeTeamies, until } from "./fake-teamies.mjs";
 
 const HOOK = fileURLToPath(new URL("../teamies/src/hook.mjs", import.meta.url));
 const CHAT = "01a2b134-27ce-74d1-a160-640e2481986c";
-const skip = process.platform === "win32" && "the stand-in is a shell script";
+// A terminal is found with ps here. windows-real.test.mjs has the same for
+// Windows, with Windows' own programs.
+const skip = process.platform === "win32" && "finds terminals with ps, see windows-real.test.mjs";
 
 let teamies, dir, data, queued, windows;
 /** A program that stands for an open Codex window in this folder. */

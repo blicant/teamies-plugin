@@ -8,6 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { patiently, remove } from "./files.mjs";
+
 /**
  * A key that works is kept: Teamies counts each one as a computer. It ends a
  * year after it was made, whatever happens, so a new one is made a week before.
@@ -22,7 +24,7 @@ export const fingerprintOf = (key) =>
 
 export function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    return JSON.parse(patiently(() => fs.readFileSync(file, "utf8")));
   } catch {
     return null;
   }
@@ -37,14 +39,20 @@ function writePart(file, value) {
 
 /** Writes a whole file or nothing, readable only for this user. */
 export function writeJson(file, value) {
-  fs.renameSync(writePart(file, value), file);
+  const part = writePart(file, value);
+  try {
+    patiently(() => fs.renameSync(part, file));
+  } catch (error) {
+    remove(part);
+    throw error;
+  }
 }
 
 /** The same, only if there is none yet. False: somebody else was first. */
 export function writeNewJson(file, value) {
   const part = writePart(file, value);
   try {
-    fs.linkSync(part, file);
+    patiently(() => fs.linkSync(part, file));
     return true;
   } catch (error) {
     if (error?.code === "EEXIST") return false;
@@ -57,7 +65,7 @@ export function writeNewJson(file, value) {
       throw fallback;
     }
   } finally {
-    fs.rmSync(part, { force: true });
+    remove(part);
   }
 }
 
@@ -128,7 +136,7 @@ export const mayOffer = (key, now = Date.now()) =>
 
 /** A key that ended is never offered or used again: the next chat makes one. */
 export function dropKey(dir, key) {
-  if (readKey(dir)?.key === key) fs.rmSync(keyFile(dir), { force: true });
+  if (readKey(dir)?.key === key) remove(keyFile(dir));
 }
 
 /** Ids of an app are hashed before they are used as a file name. */
@@ -161,7 +169,7 @@ export function claimApp(dir, pid, chat, source) {
 }
 export const chatOfApp = (dir, pid, chat) => chatOfWindow(dir, pid) ?? chat;
 export function endApp(dir, pid) {
-  if (pid) fs.rmSync(appFile(dir, pid), { force: true });
+  if (pid) remove(appFile(dir, pid));
 }
 
 /** Whether a process of this computer still runs. */
@@ -195,7 +203,7 @@ export function tidy(dir, now = Date.now()) {
       if (kind === "apps" && isAlive(parseInt(name, 10))) continue;
       try {
         if (now - fs.statSync(full).mtimeMs > 7 * DAY) {
-          fs.rmSync(full, { recursive: true, force: true });
+          remove(full);
         }
       } catch {
         // Gone already.

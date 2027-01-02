@@ -31,9 +31,13 @@ export async function fakeTeamies() {
     origins: [],
     /** What the next question is answered; the last one stays. */
     answers: [{ status: 200, waiting: null }],
+    /** An answer for one chat only, or nothing for the next of those above. */
+    answerTo: () => null,
     /** The status of every report. */
     reported: 204,
     pong: true,
+    /** What its person's Yes keeps: `keep <id>:<time>`, with each answer. */
+    keep: null,
   };
   const server = http.createServer((request, response) => {
     let text = "";
@@ -42,17 +46,23 @@ export async function fakeTeamies() {
       const name = request.url.split("/").pop();
       const body = JSON.parse(text || "{}");
       const key = request.headers.authorization;
-      fake.calls.push({ name, body, key, plugin: request.headers["x-teamies-plugin"], at: Date.now() });
+      fake.calls.push({ name, body, key, plugin: request.headers["x-teamies-plugin"], window: request.headers["x-teamies-window"], place: request.headers["x-teamies-place"], at: Date.now() });
       if (name === "chat") {
-        response.writeHead(fake.reported, fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {});
+        response.writeHead(fake.reported, {
+          ...(fake.rateLimits ? { "X-Teamies-Rate-Limits": fake.rateLimits } : {}),
+          ...(fake.keep ? { "X-Teamies-Place": fake.keep } : {}),
+        });
         return response.end();
       }
       if (fake.stallWaiting && name === "waiting") return;
-      const answer =
-        fake.answers.length > 1 ? fake.answers.shift() : fake.answers[0];
+      const answer = fake.answerTo(body) ??
+        (fake.answers.length > 1 ? fake.answers.shift() : fake.answers[0]);
       const { status = 200, ...rest } = answer;
       const { port } = server.address();
-      response.writeHead(status, { "content-type": "application/json" });
+      response.writeHead(status, {
+        "content-type": "application/json",
+        ...(fake.keep ? { "X-Teamies-Place": fake.keep } : {}),
+      });
       response.end(
         JSON.stringify({
           on: true,

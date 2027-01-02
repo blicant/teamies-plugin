@@ -119,7 +119,7 @@ test("the everyday skill stays short and self-contained for automatic starts", (
   const words = (value) => value.trim().split(/\s+/).length;
   assert.ok(words(main) <= 800, `Teamies skill exceeds 800 words (${words(main)})`);
   for (const file of skillFiles) {
-    const source = text("teamies/" + file);
+    const source = text("teamies/" + file).replaceAll("\r\n", "\n");
     assert.ok(source.startsWith(`---\nname: ${file.split("/")[1]}\ndescription: `));
   }
   const header = main.split("---")[1];

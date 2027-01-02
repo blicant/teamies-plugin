@@ -104,7 +104,7 @@
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/src/permission.mjs\" codex",
             "commandWindows": "node \"${PLUGIN_ROOT}\\src\\permission.mjs\" codex",
-            "timeout": 2
+            "timeout": 10
           }
         ]
       },
@@ -115,7 +115,7 @@
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/src/reminder.mjs\" codex",
             "commandWindows": "node \"${PLUGIN_ROOT}\\src\\reminder.mjs\" codex",
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }
@@ -140,7 +140,7 @@
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/src/permission.mjs\" codex",
             "commandWindows": "node \"${PLUGIN_ROOT}\\src\\permission.mjs\" codex",
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }
@@ -153,7 +153,7 @@
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/src/helper-title.mjs\" codex",
             "commandWindows": "node \"${PLUGIN_ROOT}\\src\\helper-title.mjs\" codex",
-            "timeout": 2
+            "timeout": 10
           }
         ]
       },
@@ -164,7 +164,7 @@
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/src/hook.mjs\" codex",
             "commandWindows": "node \"${PLUGIN_ROOT}\\src\\hook.mjs\" codex",
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }

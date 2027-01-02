@@ -72,7 +72,8 @@ On Windows, the Codex desktop app also counts as a window.
 | Claude Code | `claude plugin update teamies@teamies` | `claude plugin uninstall teamies@teamies` |
 | Codex | `codex plugin marketplace upgrade teamies` | `codex plugin remove teamies@teamies` then `codex mcp remove teamies` |
 
-After a Codex or plugin update, review `/hooks`, trust only commands you recognise and open a new chat.
+Finish or close open Codex chats before updating. Codex removes the old plugin files.
+After updating, review `/hooks` once, trust only commands you recognise and open a new chat.
 After removal, choose **Disconnect** beside the agent in **Connected apps** to revoke its computer keys.
 Follow the [local cleanup instructions](PRIVACY.md#local-files) when you stop using the plugin.
 

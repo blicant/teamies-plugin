@@ -149,7 +149,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       },
@@ -163,7 +163,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/reminder.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }
@@ -193,7 +193,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       },
@@ -207,7 +207,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/helper-title.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }
@@ -238,7 +238,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/permission.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }
@@ -254,7 +254,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/helper-title.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       },
@@ -268,7 +268,7 @@
               "${CLAUDE_PLUGIN_ROOT}/src/hook.mjs",
               "claude"
             ],
-            "timeout": 2
+            "timeout": 10
           }
         ]
       }

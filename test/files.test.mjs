@@ -55,6 +55,21 @@ test("Codex finds the programs on Windows, whichever shell runs the hook", () =>
   }
 });
 
+test("short hooks have startup time within each client's limits", () => {
+  for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
+    const { hooks } = json("teamies/" + file);
+    for (const [event, groups] of Object.entries(hooks)) {
+      for (const hook of groups.flatMap((group) => group.hooks)) {
+        if (file.endsWith("codex.json") && ["Interrupt", "SessionEnd"].includes(event)) {
+          assert.equal(hook.timeout, 3, event);
+        } else if (/reminder|permission|helper-title/.test([hook.command, ...(hook.args ?? [])].join(" "))) {
+          assert.equal(hook.timeout, 10, event);
+        }
+      }
+    }
+  }
+});
+
 test("no hook answers a permission question", () => {
   for (const file of ["hooks/hooks.json", "hooks/codex.json"]) {
     const events = Object.keys(json(`teamies/${file}`).hooks);
@@ -65,19 +80,19 @@ test("no hook answers a permission question", () => {
     assert.equal(pairing.hooks.length, 1);
     const observer = pairing.hooks[0];
     assert.match([observer.command, ...(observer.args ?? [])].join(" "), /hook\.mjs/);
-    assert.equal(observer.timeout, 2);
+    assert.equal(observer.timeout, 10);
     assert.ok(!observer.async);
     assert.equal(pre[0].matcher, file.endsWith("hooks.json") ? "^Agent$" : "^(spawn_agent|collaborationspawn_agent)$");
     assert.equal(pre[0].hooks.length, 1);
     const hook = pre[0].hooks[0];
     assert.match([hook.command, ...(hook.args ?? [])].join(" "), /helper-title\.mjs/);
-    assert.equal(hook.timeout, 2);
+    assert.equal(hook.timeout, 10);
     if (file.endsWith("hooks.json")) assert.ok(!events.includes("PermissionRequest"));
     for (const group of json(`teamies/${file}`).hooks.PermissionRequest ?? []) {
       assert.equal(group.matcher, "^Bash$");
       for (const hook of group.hooks) {
         assert.match(hook.command, /permission\.mjs/);
-        assert.equal(hook.timeout, 2);
+        assert.equal(hook.timeout, 10);
       }
     }
   }

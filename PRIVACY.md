@@ -41,6 +41,7 @@ If several launches could match, it omits the title. Teamies can show the linked
 
 The plugin reads only Git’s small settings files to find remotes. It runs no program in the project, including Git.
 If it cannot read the settings within a second, it sends no repository information.
+If a remote’s server is unclear, as with a nickname from your SSH settings, the code says that there is one, never which.
 
 For up to five remotes, it forms `host/owner/name` without sign-in details.
 It uses part of an HMAC-SHA-256 value with fresh randomness at each chat start to represent each remote.
@@ -58,7 +59,8 @@ Agreeing to make the place permanent adds it to the project settings, where othe
 
 For a folder without a repository on a server, a random ID represents the folder in the place code.
 Only when Teamies asks does the plugin itself send the ID and folder name, such as `my-game`. It never sends the path.
-The agent does not relay this report. Text the agent reads cannot trigger a folder name report on its own.
+It also says whether the folder has a `teamies.json`, can take one or cannot.
+The agent does not relay this report, so text it reads cannot make the report name another folder.
 
 Teamies asks when a task starts for a project without a place or in a different place.
 Only you see the name until you agree to make it the project’s place. Others in the project can then see it.
@@ -80,7 +82,7 @@ See [how notices work](HOW-IT-WORKS.md#notices) for timing and availability.
 
 The plugin stores its key and small files about open chats in its own data folder.
 On Linux and macOS only your user can read them. On Windows your user, administrators and Windows itself can read them.
-They can contain the repository code and name, or the folder path, name and ID, pairing reminder flags, task numbers for local reminders and filtered titles while helpers start or reports wait.
+They can contain the repository code and name, or the folder path, name and ID, the IDs of the work a chat took, pairing reminder flags, task numbers for local reminders and filtered titles while helpers start or reports wait.
 On Windows they can also include the chat window’s number and start time and whether the last start worked.
 
 The plugin checks terminal processes, parent IDs, terminal names and working folders locally.
@@ -99,6 +101,6 @@ Both apps use one additional per-user folder to recognise the same project folde
 - `folders.json` lists paths and IDs for folders with a `teamies.json`.
 - On Windows, `windows-folders.json` records where Desktop, Documents and Downloads are. The plugin asks Windows once a day.
 
-These local files are never sent and grant no access.
+The files in this per-user folder are never sent and grant no access.
 Do not copy the folder to another computer or a shared machine image. Equal paths would then count as the same place.
 Delete this per-user folder when removing the plugin. Projects with a `teamies.json` keep their place.

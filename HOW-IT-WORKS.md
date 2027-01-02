@@ -9,7 +9,7 @@ If the first turn ends without a connection, you may see one reminder. The agent
 If the start note is missing, check the hooks and open a new chat. If the tool is missing, check the connection and sign-in.
 A manual Claude Code connection named `teamies` can hide `plugin:teamies:teamies`. The hooks recognise either name.
 If you decline permission, the agent waits for you to ask again in that chat.
-If five computers already use the agent, disconnect an unused one in **Connected apps**.
+If five computers already use the agent, disconnect an unused one in **Connected apps** and open a new chat an hour later.
 
 ## Choosing a place
 
@@ -59,6 +59,9 @@ node (Get-Item "$HOME\.codex\plugins\cache\teamies\teamies\*\src\status.mjs").Fu
 ```
 
 It makes no changes or network calls and prints no names, paths, addresses or keys.
+
+If the plugin cannot find `codex` although `codex --version` works, Codex’s background server may still have old settings.
+`codex app-server daemon stop` ends it, and the next Codex starts a new one.
 
 ## Replies and interruptions
 

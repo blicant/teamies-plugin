@@ -3,7 +3,7 @@
 Give Claude Code or Codex a task in Teamies and follow its progress there.
 The plugin lets an open chat pick up work and continue when you answer a question.
 
-Works on Windows and Linux. macOS support is in preview.
+Works on Windows, macOS and Linux.
 
 ## Set up
 

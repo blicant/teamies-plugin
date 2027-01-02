@@ -71,7 +71,7 @@ Follow the [local cleanup instructions](PRIVACY.md#local-files) when you stop us
 ## Privacy
 
 Your AI provider receives what your agent reads in Teamies.
-The plugin reports chat activity, work IDs and project information to Teamies.
+The plugin reports chat activity, work IDs and the name of the open repository or folder to Teamies.
 It never sends transcripts, prompt text, answers or local paths.
 It keeps the computer key in the plugin’s data folder and sends it only to the configured Teamies address.
 Read [what the plugin sees and sends](PRIVACY.md).

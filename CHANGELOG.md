@@ -2,7 +2,7 @@
 
 ## 0.4.1
 
-- Read shorter everyday task instructions and open extra guidance only when needed.
+- Keep everyday tasks, restarts and lead duties in one shorter skill without extra file reads.
 - Ask “Set up my work” to review a small plan before creating anything.
 - Ask “How is my project going?” for progress, risks and next steps without changing the project.
 

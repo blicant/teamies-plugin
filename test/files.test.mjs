@@ -112,30 +112,30 @@ const skillFiles = [
   "skills/project-status/SKILL.md",
   "skills/set-up-my-work/SKILL.md",
   "skills/teamies/SKILL.md",
-  "skills/teamies/helpers.md",
-  "skills/teamies/lead.md",
-  "skills/teamies/place.md",
-  "skills/teamies/restart.md",
-  "skills/teamies/windows.md",
 ];
 
-test("the everyday skill stays short and links each conditional guide", () => {
+test("the everyday skill stays short and self-contained for automatic starts", () => {
   const main = text("teamies/skills/teamies/SKILL.md");
   const words = (value) => value.trim().split(/\s+/).length;
-  assert.ok(words(main) <= 700, `Teamies skill exceeds 700 words (${words(main)})`);
+  assert.ok(words(main) <= 800, `Teamies skill exceeds 800 words (${words(main)})`);
   for (const file of skillFiles) {
     const source = text("teamies/" + file);
-    if (file.endsWith("/SKILL.md")) {
-      assert.ok(source.startsWith(`---\nname: ${file.split("/")[1]}\ndescription: `));
-    } else {
-      assert.ok(main.includes(`](${path.basename(file)})`), file);
-    }
+    assert.ok(source.startsWith(`---\nname: ${file.split("/")[1]}\ndescription: `));
   }
-  // The start note can make the place instructions part of an everyday task.
-  assert.ok(words(main + "\n" + text("teamies/skills/teamies/place.md")) < 1860 / 2);
+  const header = main.split("---")[1];
+  for (const phrase of [
+    "connect Teamies", "check Teamies", "my next Teamies task",
+    "work through my Teamies list", "Teamies:",
+  ]) assert.ok(header.includes(phrase), phrase);
+  // In default mode Claude Code asks for permission just to invoke a skill
+  // that declares allowed-tools, even for a read scoped to its own files.
+  assert.doesNotMatch(header, /^allowed-tools:/m);
+  assert.doesNotMatch(main, /\.md\)/);
+  assert.ok(main.includes("otherRepository"));
+  assert.ok(main.includes("next independent task"));
 });
 
-test("packs all skills and their guides with the connector, without hooks or programs", async () => {
+test("packs all three skills with the connector, without hooks or programs", async () => {
   const server = http.createServer((request, response) => {
     const at = `http://127.0.0.1:${server.address().port}`;
     const signIn = {

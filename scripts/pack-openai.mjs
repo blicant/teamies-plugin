@@ -55,11 +55,9 @@ const copy = (from, to = from) => [to, fs.readFileSync(path.join(root, from))];
 const files = [
   ["plugin.json", json(manifest)],
   ["mcp.json", json(mcp)],
-  ...fs.readdirSync(path.join(root, "teamies/skills"), { recursive: true })
-    .filter((file) => file.endsWith(".md"))
-    .map((file) => file.replaceAll("\\", "/"))
-    .sort()
-    .map((file) => copy("teamies/skills/" + file, "skills/" + file)),
+  ...["teamies", "set-up-my-work", "project-status"].map((name) =>
+    copy(`teamies/skills/${name}/SKILL.md`, `skills/${name}/SKILL.md`),
+  ),
   copy("teamies/assets/icon.png", "assets/icon.png"),
   copy("LICENSE"),
   copy("NOTICE"),

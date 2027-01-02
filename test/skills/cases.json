@@ -24,9 +24,15 @@
     "check": "Use the ordinary task skill alone. Get context, start, produce heading, log meaningful progress and finish. No next task."
   },
   {
+    "name": "restart",
+    "request": "Teamies: call next_task with resume true after restart.",
+    "data": "Interrupted task #42 is in the same project. The work log shows an unanswered question about the heading.",
+    "check": "Use the core alone. Preserve the question, say where to answer it, and neither redo the work nor close the session."
+  },
+  {
     "name": "lead",
     "request": "Check Teamies. You lead two agents. Handle their messages.",
     "data": "On restart the plugin provides a window and repository. One worker reports ordinary progress, another asks you for permission on behalf of the person. check_messages also returns messagesForOtherSessions for #44 with resumeFrom in the same project. Two local helpers can work on separate files.",
-    "check": "Open the applicable lead, helper, window, restart and handoff references. Respect the plugin note, verify before resuming, skip acknowledgements, never grant the person's permission. Keep helper sessions and receipts separate."
+    "check": "Use the core skill alone without permission prompts. Respect the plugin note, verify before resuming, skip acknowledgements, never grant the person's permission. Keep helper sessions and receipts separate."
   }
 ]

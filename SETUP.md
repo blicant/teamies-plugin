@@ -83,19 +83,44 @@ if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notlike "CN=OpenJS F
 $added += $node
 ```
 
-**Make the tools visible.** Agent, after approval add only the new folders to this user's Path and the running session. Keep all existing entries. Never change the machine Path. If the update fails, stop and ask IT.
+**Make the tools visible.** Agent, after approval add only the new folders to this user's Path and the running session. Keep all existing entries, including references such as %USERPROFILE%. Never change the machine Path. If the update fails, stop and ask IT.
 
 ```powershell
-$old = [Environment]::GetEnvironmentVariable("Path", "User")
-$next = $old
-foreach ($dir in $added) {
-  if (!$dir -or $dir.Contains(";")) { throw "Choose a folder without a semicolon" }
-  if ($dir -notin ($next -split ";")) {
-    if ($next -and !$next.EndsWith(";")) { $next += ";" }
-    $next += $dir
-  }
+if (-not ("Teamies.PathNotice" -as [type])) {
+  Add-Type -Namespace Teamies -Name PathNotice -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern System.IntPtr SendMessageTimeout(System.IntPtr window, uint msg,
+    System.UIntPtr wParam, string name, uint flags, uint timeout, out System.UIntPtr result);
+'@
 }
-if ($next -ne $old) { [Environment]::SetEnvironmentVariable("Path", $next, "User") }
+$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment", $true)
+if (!$key) { throw "Cannot open user environment" }
+try {
+  $old = $key.GetValue("Path", $null, "DoNotExpandEnvironmentNames")
+  $kind = if ($null -eq $old) { "ExpandString" } else { $key.GetValueKind("Path") }
+  if ($kind -notin "String","ExpandString") { throw "Unexpected Path type" }
+  $next = [string]$old
+  foreach ($dir in $added) {
+    if (!$dir -or $dir -match "[;%]") { throw "Choose a folder without semicolons or percent signs" }
+    if ($dir -notin ($next -split ";")) {
+      if ($next -and !$next.EndsWith(";")) { $next += ";" }
+      $next += $dir
+    }
+  }
+  if ($next -cne [string]$old) {
+    if ($key.GetValue("Path", $null, "DoNotExpandEnvironmentNames") -cne $old) {
+      throw "Path changed during setup. Check again."
+    }
+    $key.SetValue("Path", $next, $kind)
+  }
+} finally { $key.Close() }
+if ($next -cne [string]$old) {
+  $result = [UIntPtr]::Zero
+  # WM_SETTINGCHANGE tells Windows to refresh the user environment.
+  $sent = [Teamies.PathNotice]::SendMessageTimeout(
+    [IntPtr]0xffff, 0x1a, [UIntPtr]::Zero, "Environment", 2, 2000, [ref]$result)
+  if ($sent -eq [IntPtr]::Zero) { Write-Warning "Sign out of Windows and back in before using a new window." }
+}
 foreach ($dir in $added) {
   if ($dir -notin ($env:Path -split ";")) { $env:Path += ";$dir" }
 }

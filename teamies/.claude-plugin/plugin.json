@@ -29,5 +29,5 @@
     }
   },
   "icon": "./assets/icon.png",
-  "privacyPolicyUrl": "https://github.com/blicant/teamies-plugin#what-it-sees-and-sends"
+  "privacyPolicyUrl": "https://github.com/blicant/teamies-plugin/blob/main/PRIVACY.md"
 }
